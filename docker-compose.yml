@@ -24,7 +24,7 @@ services:
     security_opt: [no-new-privileges:true]
     environment:
       - CLOUDFLARE_API_TOKEN=${CLOUDFLARE_API_TOKEN}
-      - DOMAINS=nuc.azof.fr
+      - DOMAINS=nuc.azof.fr,ob.azof.fr
       - PROXIED=false
       - IP4_PROVIDER=cloudflare.trace
       - IP6_PROVIDER=none
@@ -55,6 +55,7 @@ services:
         ${CCTV_LOGIN:-}@cctv.azof.fr -> http://${CCTV_IP:-tinypilot},
         ${PROWLARR_LOGIN:-}@prowl.azof.fr -> http://host.docker.internal:9696,
         tx.azof.fr -> http://host.docker.internal:9091,
+        ob.azof.fr -> http://ob-profile-proxy:8080,
 
   plex:
     image: azoff/plex
@@ -138,6 +139,43 @@ services:
       - 51413:51413/udp
       # prowlarr (shared network stack)
       - 9696:9696
+
+  # ---------------------------------------------------------------------------
+  # iMessage via OpenBubbles: the spare iPhone 7 (Validation Relay app) keeps a
+  # websocket open to registration-relay over the LAN; OpenBubbles on the Pixel
+  # talks to ob-profile-proxy through nginx at https://ob.azof.fr. The proxy
+  # patches the device identity Apple started rejecting in Oct 2026 and only
+  # serves the relay codes listed in OB_ALLOWED_CODES. See README "iMessage".
+  # ---------------------------------------------------------------------------
+  registration-relay:
+    image: ghcr.io/beeper/registration-relay:latest
+    restart: unless-stopped
+    environment:
+      - REGISTRATION_RELAY_SECRET=${OB_RELAY_SECRET:-}
+      - REGISTRATION_RELAY_LISTEN=:8000
+    ports:
+      # iPhone connects to ws://aznuc.local:8000/api/v1/provider.
+      # LAN only: never forward 8000 on the router.
+      - 8000:8000
+    networks:
+      - default
+
+  ob-profile-proxy:
+    image: azoff/ob-profile-proxy
+    build: https://github.com/mkitchingh/OpenBubblesProxy.git#main
+    restart: unless-stopped
+    environment:
+      - UPSTREAM=http://registration-relay:8000
+      - ALLOWED_CODES=${OB_ALLOWED_CODES:-}
+      - BIND=0.0.0.0
+      - PORT=8080
+    volumes:
+      # registry.json = the identity assigned to the relay iPhone. Never delete.
+      - ${SHARED_MOUNT_PATH:-/tmp}/openbubbles/data:/data
+    depends_on:
+      - registration-relay
+    networks:
+      - default
 
 volumes:
   https-portal-data:

@@ -36,3 +36,43 @@ Then, the next time you `git push` some refs to the server, it will run `make sy
 ## VPN
 
 TODO
+
+## iMessage (OpenBubbles relay)
+
+The spare iPhone 7 runs JJTech's Validation Relay (installed via TrollStore)
+and acts as the registration provider for OpenBubbles on the Pixel.
+
+- `registration-relay` (Beeper's open-source relay) listens on `:8000`.
+  The iPhone connects to it over the LAN. Port 8000 is never forwarded.
+- `ob-profile-proxy` ([OpenBubblesProxy](https://github.com/mkitchingh/OpenBubblesProxy),
+  built straight from GitHub) sits in front of the relay, rewrites the device
+  identity Apple rejects since Oct 2026, and only serves codes in
+  `OB_ALLOWED_CODES`. nginx publishes it at `https://ob.azof.fr`, and `ddns`
+  keeps that name pointed at home.
+
+### Setup
+
+1. Add to `.env` on the NUC (generate the secret with `openssl rand -base64 32`):
+
+   ```sh
+   OB_RELAY_SECRET=<32-byte base64>
+   OB_ALLOWED_CODES=            # fill in at step 4
+   ```
+
+2. Push to deploy. Check `docker compose logs -f registration-relay ob-profile-proxy`.
+3. On the iPhone, in Validation Relay set Relay to **Custom**:
+   `ws://aznuc.local:8000/api/v1/provider` (use the NUC's LAN IP if `.local`
+   doesn't resolve). Note the registration code it shows.
+4. Put that code in `OB_ALLOWED_CODES` in `.env` and redeploy, so the proxy
+   rejects any other code.
+5. In OpenBubbles on the Pixel, choose the self-hosted relay, enter
+   `https://ob.azof.fr`, then the code.
+
+### Notes
+
+- Back up `$SHARED_MOUNT_PATH/openbubbles/data/registry.json`. Losing it
+  means registering again.
+- A 401 from `sign-data` in the proxy logs is expected; the app falls back.
+- Keep the iPhone plugged in, on Wi-Fi, Auto-Lock off, signed out of Apple ID.
+- If the self-hosted relay misbehaves, set `UPSTREAM` back to
+  `https://registration-relay.beeper.com` and point the iPhone at Beeper's relay.
