@@ -47,8 +47,8 @@ and acts as the registration provider for OpenBubbles on the Pixel.
 - `ob-profile-proxy` ([OpenBubblesProxy](https://github.com/mkitchingh/OpenBubblesProxy),
   built straight from GitHub) sits in front of the relay, rewrites the device
   identity Apple rejects since Oct 2026, and only serves codes in
-  `OB_ALLOWED_CODES`. nginx publishes it at `https://ob.azof.fr`, and `ddns`
-  keeps that name pointed at home.
+  `OB_ALLOWED_CODES`. nginx publishes it at `https://ob.azof.fr`, a
+  Cloudflare CNAME to `nuc.azof.fr` (DNS only) like the other subdomains.
 
 ### Setup
 

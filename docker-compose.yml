@@ -24,7 +24,7 @@ services:
     security_opt: [no-new-privileges:true]
     environment:
       - CLOUDFLARE_API_TOKEN=${CLOUDFLARE_API_TOKEN}
-      - DOMAINS=nuc.azof.fr,ob.azof.fr
+      - DOMAINS=nuc.azof.fr
       - PROXIED=false
       - IP4_PROVIDER=cloudflare.trace
       - IP6_PROVIDER=none
