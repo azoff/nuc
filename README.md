@@ -72,7 +72,11 @@ and acts as the registration provider for OpenBubbles on the Pixel.
 
 - Back up `$SHARED_MOUNT_PATH/openbubbles/data/registry.json`. Losing it
   means registering again.
-- A 401 from `sign-data` in the proxy logs is expected; the app falls back.
+- `ob-relay-filter` sits between the proxy and the relay. Validation Relay only
+  answers `get-version-info` and `get-validation-data`; any other command
+  (`sign-data`, `activate`) gets an instant 401 there, as on Beeper's hosted
+  relay, so the app falls back instead of timing out and knocking the relay
+  iPhone offline.
 - Keep the iPhone plugged in, on Wi-Fi, Auto-Lock off, signed out of Apple ID.
 - If the self-hosted relay misbehaves, set `UPSTREAM` back to
   `https://registration-relay.beeper.com` and point the iPhone at Beeper's relay.

@@ -165,13 +165,31 @@ services:
     build: https://github.com/mkitchingh/OpenBubblesProxy.git#main
     restart: unless-stopped
     environment:
-      - UPSTREAM=http://registration-relay:8000
+      - UPSTREAM=http://ob-relay-filter:8000
       - ALLOWED_CODES=${OB_ALLOWED_CODES:-}
       - BIND=0.0.0.0
       - PORT=8080
     volumes:
       # registry.json = the identity assigned to the relay iPhone. Never delete.
       - ${SHARED_MOUNT_PATH:-/tmp}/openbubbles/data:/data
+    depends_on:
+      - ob-relay-filter
+    networks:
+      - default
+
+  # Passes only the commands Validation Relay answers (get-version-info,
+  # get-validation-data). sign-data and activate get an instant 401, as on
+  # Beeper's hosted relay, so OpenBubbles falls back instead of waiting 60 s
+  # and getting the relay iPhone disconnected. See openbubbles/relay-filter.py.
+  ob-relay-filter:
+    image: python:3.12-alpine
+    restart: unless-stopped
+    command: ["python", "-u", "/app/relay-filter.py"]
+    environment:
+      - UPSTREAM=http://registration-relay:8000
+      - PORT=8000
+    volumes:
+      - ./openbubbles/relay-filter.py:/app/relay-filter.py:ro
     depends_on:
       - registration-relay
     networks:
