@@ -100,7 +100,7 @@ const io = new SocketServer(server, { cors: { origin: false }, maxHttpBufferSize
   allowRequest: socketAllowed });
 io.on("connection", (socket) => {
   console.log(`[socket] client connected (${io.engine.clientsCount} open)`);
-  socket.on("disconnect", () => console.log(`[socket] client disconnected (${io.engine.clientsCount} open)`));
+  socket.on("disconnect", (reason) => console.log(`[socket] client disconnected: ${reason} (${io.engine.clientsCount} open)`));
 });
 
 // The scheduler sends through the API's sendText, and the API serves the scheduler's routes.
