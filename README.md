@@ -115,7 +115,9 @@ and `docs/api.md` cover how it works and the API.
 
 Bump both versions in `docker-compose.yml` to the new tag, then on the NUC:
 `docker compose pull imessage-server && docker compose build imessage-engine
-&& docker compose up -d --no-deps imessage-engine imessage-server`.
+&& docker compose up -d --no-deps imessage-engine imessage-server`, then
+`docker compose exec nginx nginx -s reload`: https-portal resolves upstreams
+once, so a recreated imessage-server gets 502s until nginx reloads.
 
 ### Notes
 
