@@ -113,6 +113,15 @@ test("a socket with a wrong password is refused", async () => {
   bad.close();
 });
 
+test("socket.io answers nothing, not even its handshake, without the password", async () => {
+  const anon = await fetch(`${base}/socket.io/?EIO=4&transport=polling`);
+  assert.notEqual(anon.status, 200);
+  assert.doesNotMatch(await anon.text(), /"sid"/);
+  const ok = await fetch(`${base}/socket.io/?EIO=4&transport=polling&guid=${encodeURIComponent(PW)}`);
+  assert.equal(ok.status, 200);
+  assert.match(await ok.text(), /"sid"/);
+});
+
 test("server/info reports ready, signed in, v2", async () => {
   const d = (await (await get("/api/v1/server/info")).json()).data;
   assert.equal(d.helper_connected, true);

@@ -82,15 +82,22 @@ app.use(express.urlencoded({ extended: false }));
 app.use(guard);
 
 const server = http.createServer(app);
-const io = new SocketServer(server, { cors: { origin: false }, maxHttpBufferSize: 1e6, pingInterval: 25_000, pingTimeout: 30_000 });
-io.use((socket, next) => {
-  const ip = socket.handshake.headers["x-forwarded-for"]?.split(",")[0].trim() ?? socket.handshake.address;
-  if ((authFailed.get(ip) ?? 0) > Date.now()) return next(new Error("Too many failed logins"));
-  const given = socket.handshake.query.guid ?? socket.handshake.query.password ?? socket.handshake.auth?.guid;
-  if (passwordOk(given)) return next();
+// The password is checked on the transport's own HTTP request (allowRequest), so
+// nothing, not even an Engine.IO handshake, answers without it. Clients pass it as
+// ?guid= (the BlueBubbles app), ?password=, X-BB-Password or a Bearer token.
+const socketIp = (req) => req.headers["x-forwarded-for"]?.split(",")[0].trim() ?? req.socket.remoteAddress;
+function socketAllowed(req, done) {
+  const ip = socketIp(req);
+  if ((authFailed.get(ip) ?? 0) > Date.now()) return done("Too many failed logins", false);
+  const q = new URL(req.url, "http://x").searchParams;
+  const auth = req.headers.authorization;
+  const given = q.get("guid") ?? q.get("password") ?? req.headers["x-bb-password"] ?? (auth?.startsWith("Bearer ") ? auth.slice(7) : undefined);
+  if (passwordOk(given ?? undefined)) return done(null, true);
   if (!authFailLimit(ip)) authFailed.set(ip, Date.now() + 15 * 60_000);
-  next(new Error("Unauthorized"));
-});
+  done("Unauthorized", false);
+}
+const io = new SocketServer(server, { cors: { origin: false }, maxHttpBufferSize: 1e6, pingInterval: 25_000, pingTimeout: 30_000,
+  allowRequest: socketAllowed });
 io.on("connection", (socket) => {
   console.log(`[socket] client connected (${io.engine.clientsCount} open)`);
   socket.on("disconnect", () => console.log(`[socket] client disconnected (${io.engine.clientsCount} open)`));
