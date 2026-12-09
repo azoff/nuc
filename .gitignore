@@ -2,4 +2,4 @@
 .env
 plex/config
 pdf/__pycache__
-pdf/prompts
+pdf/promptsnode_modules/
