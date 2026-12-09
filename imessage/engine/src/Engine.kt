@@ -330,7 +330,10 @@ class Engine(private val cfg: Config) {
         if (state != "needs-phone") throw HttpError(409, "not at the phone step (state $state)")
         require(Regex("^\\d{5,6}$").matches(mccmnc)) { "MCC+MNC is 5 or 6 digits" }
         val result = java.util.concurrent.CompletableFuture<String>()
-        val sim = SimIdentifiers("", SimField.Absent, SimField.Absent, SimField.Absent, "", mccmnc.substring(0, 3), mccmnc.substring(3))
+        // The backend picks Apple's carrier bundle by IMSI prefix, so it needs an IMSI that starts with
+        // the MCC+MNC (the rest is never sent); GID1/GID2/ICCID are unknown here, not absent from the SIM.
+        val imsi = mccmnc.padEnd(15, '0')
+        val sim = SimIdentifiers(imsi, SimField.Unknown, SimField.Unknown, SimField.Unknown, "", mccmnc.substring(0, 3), mccmnc.substring(3))
         getCarrier(object : CarrierHandler {
             override fun gotGateway(gateway: String?, error: String?) {
                 if (gateway != null) result.complete(gateway) else result.completeExceptionally(IllegalStateException(error ?: "no gateway"))
