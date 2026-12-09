@@ -144,8 +144,8 @@ services:
   # iMessage via OpenBubbles: the spare iPhone 7 (Validation Relay app) keeps a
   # websocket open to registration-relay over the LAN; OpenBubbles on the Pixel
   # talks to ob-profile-proxy through nginx at https://ob.azof.fr. The proxy
-  # patches the device identity Apple started rejecting in Oct 2026 and only
-  # serves the relay codes listed in OB_ALLOWED_CODES. See README "iMessage".
+  # patches the device identity Apple started rejecting in Oct 2026 (one per
+  # code) and only serves the relay codes listed in OB_ALLOWED_CODES. See README "iMessage".
   # ---------------------------------------------------------------------------
   registration-relay:
     image: ghcr.io/beeper/registration-relay:latest
@@ -167,11 +167,16 @@ services:
     environment:
       - UPSTREAM=http://ob-relay-filter:8000
       - ALLOWED_CODES=${OB_ALLOWED_CODES:-}
+      # client_code=relay_code pairs: extra codes reach the iPhone as its own
+      # code but get their own identity. See openbubbles/proxy.py.
+      - CODE_ALIASES=${OB_CODE_ALIASES:-}
       - BIND=0.0.0.0
       - PORT=8080
     volumes:
-      # registry.json = the identity assigned to the relay iPhone. Never delete.
+      # registry.json = one identity per "<iPhone UDID>|<code>". Never delete.
       - ${SHARED_MOUNT_PATH:-/tmp}/openbubbles/data:/data
+      # vendored + patched: per-code identities and CODE_ALIASES
+      - ./openbubbles/proxy.py:/app/proxy.py:ro
     depends_on:
       - ob-relay-filter
     networks:
