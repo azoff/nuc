@@ -20,7 +20,7 @@ const splitWith = (w) => (Array.isArray(w) ? w : String(w ?? "").split(","))
 const int = (v, d) => (v === undefined || v === null || v === "" || Number.isNaN(Number(v)) ? d : Number(v));
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
-export function buildApi({ db, model, engine, scheduler, io, attachmentsDir, info }) {
+export function buildApi({ db, model, engine, scheduler, io, fcm, attachmentsDir, info }) {
   const r = express.Router();
   const upload = multer({ dest: path.join(attachmentsDir, "incoming-uploads"), limits: { fileSize: 100 * 1024 * 1024 } });
   const wrap = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
@@ -65,9 +65,15 @@ export function buildApi({ db, model, engine, scheduler, io, attachmentsDir, inf
     attachments: db.prepare("SELECT COUNT(*) n FROM attachment").get().n,
   }));
 
-  // No Firebase: the client connects anyway and keeps its socket open instead.
-  r.get("/fcm/client", (req, res) => fail(res, 500, "Google Services file not found."));
-  r.post("/fcm/device", (req, res) => ok(res, null));
+  // Firebase: the client's push config and its device token. Without credentials the
+  // client is told so ("Google Services file not found.") and keeps its socket open instead.
+  r.get("/fcm/client", (req, res) =>
+    fcm.enabled ? ok(res, fcm.clientConfig) : fail(res, 500, "Google Services file not found."));
+  r.post("/fcm/device", (req, res) => {
+    if (!fcm.enabled) return fail(res, 500, "Google Services file not found.");
+    try { fcm.register(req.body.name, req.body.identifier); } catch (e) { return fail(res, 400, e.message, "Validation Error"); }
+    ok(res, null);
+  });
 
   // ── Chats ────────────────────────────────────────────────────────────────
   r.get("/chat/count", (req, res) => ok(res, { total: db.prepare("SELECT COUNT(*) n FROM chat").get().n, breakdown: {} }));

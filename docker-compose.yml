@@ -56,6 +56,10 @@ services:
         ${PROWLARR_LOGIN:-}@prowl.azof.fr -> http://host.docker.internal:9696,
         tx.azof.fr -> http://host.docker.internal:9091,
         ob.azof.fr -> http://ob-profile-proxy:8080,
+        bb.azof.fr -> http://imessage-server:1234,
+      # bb.azof.fr: socket.io and attachment uploads.
+      - WEBSOCKET=true
+      - CLIENT_MAX_BODY_SIZE=100M
 
   plex:
     image: azoff/plex
@@ -195,9 +199,52 @@ services:
     networks:
       - default
 
+  # The NUC's one registered iMessage device (README, "iMessage server").
+  # Signs in through the relay iPhone; nothing but imessage-server talks to it.
+  imessage-engine:
+    image: azoff/imessage-engine
+    build: imessage/engine
+    restart: unless-stopped
+    environment:
+      - RELAY_HOST=https://ob.azof.fr
+      - RELAY_CODE=${IMESSAGE_RELAY_CODE:?}
+      - IMESSAGE_ENGINE_TOKEN=${IMESSAGE_ENGINE_TOKEN:?}
+      - SERVER_EVENTS_URL=http://imessage-server:1235/engine/event
+    volumes:
+      # session/ holds the registration: never delete it (a new sign-in is a new device).
+      - ${SHARED_MOUNT_PATH:-/tmp}/imessage/engine:/data
+      - ${SHARED_MOUNT_PATH:-/tmp}/imessage/attachments:/attachments
+    extra_hosts:
+      # ob.azof.fr through this host's https-portal, not a hairpin through the router.
+      - "ob.azof.fr:host-gateway"
+    networks:
+      - imessage
+      - default
+
+  # BlueBubbles-compatible API for clients (the Pixel's BlueBubbles app, KB) at bb.azof.fr.
+  imessage-server:
+    image: azoff/imessage-server
+    build: imessage/server
+    restart: unless-stopped
+    environment:
+      - BB_PASSWORD=${BB_PASSWORD:?}
+      - IMESSAGE_ENGINE_TOKEN=${IMESSAGE_ENGINE_TOKEN:?}
+      - ENGINE_URL=http://imessage-engine:3021
+    volumes:
+      - ${SHARED_MOUNT_PATH:-/tmp}/imessage/server:/data
+      - ${SHARED_MOUNT_PATH:-/tmp}/imessage/attachments:/attachments
+      # google-services.json + service-account.json; empty = no push, socket only.
+      - ${SHARED_MOUNT_PATH:-/tmp}/imessage/firebase:/firebase:ro
+    depends_on:
+      - imessage-engine
+    networks:
+      - imessage
+      - default
+
 volumes:
   https-portal-data:
 
 networks:
   internal:
+  imessage:
   default:

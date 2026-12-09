@@ -16,6 +16,7 @@ import { Engine } from "./engine.js";
 import { Ingest } from "./ingest.js";
 import { Scheduler } from "./scheduler.js";
 import { buildApi, buildApiV2, fail } from "./api.js";
+import { Fcm, bus } from "./fcm.js";
 
 const env = (k, d) => (process.env[k] && process.env[k].trim()) || d;
 const PASSWORD = env("BB_PASSWORD", "");
@@ -25,6 +26,7 @@ if (ENGINE_TOKEN.length < 24) throw new Error("IMESSAGE_ENGINE_TOKEN must be set
 
 const DATA_DIR = env("DATA_DIR", "/data");
 const ATTACHMENTS_DIR = env("ATTACHMENTS_DIR", "/attachments");
+const FIREBASE_DIR = env("FIREBASE_DIR", "/firebase");
 const PORT = Number(env("PORT", "1234"));
 const INTERNAL_PORT = Number(env("INTERNAL_PORT", "1235"));
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -95,9 +97,11 @@ io.on("connection", (socket) => {
 });
 
 // The scheduler sends through the API's sendText, and the API serves the scheduler's routes.
+const fcm = new Fcm({ db, dir: FIREBASE_DIR });
+const events = bus(io, fcm); // every event: open sockets + sleeping phones
 const late = {};
 const scheduler = new Scheduler({ db, model, sendText: (args) => late.sendText(args) });
-const { router, sendText } = buildApi({ db, model, engine, scheduler, io, attachmentsDir: ATTACHMENTS_DIR, info: { version: VERSION } });
+const { router, sendText } = buildApi({ db, model, engine, scheduler, io: events, fcm, attachmentsDir: ATTACHMENTS_DIR, info: { version: VERSION } });
 late.sendText = sendText;
 app.use("/api/v1", router);
 app.use("/api/v2", buildApiV2({ db, model, engine }));
@@ -127,7 +131,7 @@ function applyState(st) {
   if (Array.isArray(st.handles)) model.myHandles = st.handles.map(normalizeAddress);
   console.log(`[engine] state ${st.state}${st.detail ? `: ${st.detail}` : ""} (${model.myHandles.length} handle(s))`);
 }
-ingest = new Ingest({ db, model, io, attachmentsDir: ATTACHMENTS_DIR, onState: applyState });
+ingest = new Ingest({ db, model, io: events, attachmentsDir: ATTACHMENTS_DIR, onState: applyState });
 
 // Pick up the handles on boot (and whenever the engine restarts without telling us).
 async function pollStatus() {

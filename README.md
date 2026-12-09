@@ -80,3 +80,54 @@ and acts as the registration provider for OpenBubbles on the Pixel.
 - Keep the iPhone plugged in, on Wi-Fi, Auto-Lock off, signed out of Apple ID.
 - If the self-hosted relay misbehaves, set `UPSTREAM` back to
   `https://registration-relay.beeper.com` and point the iPhone at Beeper's relay.
+
+## iMessage server
+
+The NUC is the one registered iMessage device for the Apple ID, signed in
+through the relay iPhone above. Clients (the BlueBubbles Android app on the
+Pixel, KB, curl) talk to it at `https://bb.azof.fr`, a BlueBubbles-compatible
+API (Cloudflare CNAME to `nuc.azof.fr`, DNS only).
+
+- `imessage-engine` (`imessage/engine`) runs the OpenBubbles desktop backend
+  headless: the official Linux release, pinned by sha256, plus `Engine.kt`.
+  It registers once (phone number + Apple ID handles) through
+  `https://ob.azof.fr` with `IMESSAGE_RELAY_CODE`, then only ever restores
+  that session. It has no published port.
+- `imessage-server` (`imessage/server`, Node) keeps history in SQLite, serves
+  the BlueBubbles REST API and socket.io events, runs scheduled messages, and
+  pushes events through Firebase when credentials are present.
+
+### Setup
+
+1. Add to `.env` on the NUC (secrets with `openssl rand -base64 33`; the relay
+   code is the iPhone's, as in `OB_ALLOWED_CODES`):
+
+   ```sh
+   BB_PASSWORD=<the clients' password>
+   IMESSAGE_ENGINE_TOKEN=<engine <-> server secret>
+   IMESSAGE_RELAY_CODE=<relay code>
+   ```
+
+2. Make the data dirs, owned by uid 1000 (both images run as it):
+   `mkdir -p $SHARED_MOUNT_PATH/imessage/{engine,server,attachments,firebase}`.
+3. Firebase (push to the BlueBubbles app while it is closed): in a Firebase
+   project, add an Android app with package `com.bluebubbles.messaging`.
+   Put its `google-services.json` and a service account key (Project settings,
+   Service accounts, Generate new private key) saved as
+   `service-account.json` in `$SHARED_MOUNT_PATH/imessage/firebase/`.
+   Without them the server runs socket-only.
+4. Deploy, then sign in at `https://bb.azof.fr/setup` (the password unlocks
+   it): phone number (the Pixel texts the REG-REQ shown and pastes back the
+   REG-RESP reply), Apple ID, 2FA code. That happens once.
+5. In the BlueBubbles app: server URL `https://bb.azof.fr`, the password.
+
+### Notes
+
+- Never delete `$SHARED_MOUNT_PATH/imessage/engine/session`: it is the device
+  registration. Restarts restore it without 2FA. Signing in from scratch
+  (stop the engine, move `session` aside) registers a new device.
+- Every route needs the password (`?guid=`, `?password=`, `X-BB-Password` or
+  a Bearer token), `/api/v1/ping` included. 10 wrong tries in 10 minutes
+  block an IP for 15 minutes.
+- Attachments are files under `$SHARED_MOUNT_PATH/imessage/attachments`.
+- Tests: `docker run --rm -v $PWD/imessage/server:/app -w /app node:22-bookworm-slim sh -c 'npm ci && npm test'`.
