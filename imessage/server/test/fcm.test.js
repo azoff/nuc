@@ -56,6 +56,13 @@ before(async () => {
 
 after(() => { proc?.kill(); engine?.close(); google?.close(); fs.rmSync(tmp, { recursive: true, force: true }); });
 
+test("an empty oauth_client is filled with the project number (the app's sender ID)", async () => {
+  const { Fcm } = await import("../src/fcm.js");
+  const c = Fcm.forClient({ project_info: { project_number: "267000000000", project_id: "p" },
+    client: [{ client_info: { mobilesdk_app_id: "1:2:android:3" }, oauth_client: [], api_key: [{ current_key: "k" }] }] });
+  assert.equal(c.client[0].oauth_client[0].client_id, "267000000000");
+});
+
 test("fcm/client serves google-services.json", async () => {
   const d = (await (await fetch(`${base}/api/v1/fcm/client?guid=${PW}`)).json()).data;
   assert.equal(d.project_info.project_id, "proj");

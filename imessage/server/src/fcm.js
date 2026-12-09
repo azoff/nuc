@@ -30,7 +30,7 @@ export class Fcm {
     db.exec(`CREATE TABLE IF NOT EXISTS fcm_device (
       identifier TEXT PRIMARY KEY, name TEXT, last_seen INTEGER NOT NULL)`);
     try {
-      this.clientConfig = JSON.parse(fs.readFileSync(path.join(dir, "google-services.json"), "utf8"));
+      this.clientConfig = Fcm.forClient(JSON.parse(fs.readFileSync(path.join(dir, "google-services.json"), "utf8")));
       this.account = JSON.parse(fs.readFileSync(path.join(dir, "service-account.json"), "utf8"));
       if (!this.account.client_email || !this.account.private_key) throw new Error("service-account.json lacks client_email/private_key");
       this.projectId = this.account.project_id ?? this.clientConfig.project_info?.project_id;
@@ -42,6 +42,24 @@ export class Fcm {
   }
 
   get enabled() { return !!this.account; }
+
+  /**
+   * The BlueBubbles app reads client[0].oauth_client[0].client_id and keeps the part
+   * before the first "-" as its FCM sender ID (the project number). Projects made
+   * since Google dropped the Android OAuth client ship an empty oauth_client, which
+   * the app can't parse, so stand in the project number.
+   */
+  static forClient(config) {
+    const c = structuredClone(config);
+    const client = c.client?.[0];
+    if (!client) throw new Error("google-services.json has no client");
+    if (!client.oauth_client?.length) {
+      const number = c.project_info?.project_number;
+      if (!number) throw new Error("google-services.json has neither oauth_client nor project_number");
+      client.oauth_client = [{ client_id: String(number), client_type: 3 }];
+    }
+    return c;
+  }
 
   register(name, identifier) {
     if (!identifier) throw new Error("identifier (the FCM token) is required");
