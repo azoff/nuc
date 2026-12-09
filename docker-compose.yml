@@ -203,8 +203,8 @@ services:
   # code: github.com/azoff/imessage-server). Built here from the tagged source,
   # since its image would redistribute OpenBubbles' binaries.
   imessage-engine:
-    image: azoff/imessage-engine:0.3.1
-    build: https://github.com/azoff/imessage-server.git#v0.3.1:engine
+    image: azoff/imessage-engine:0.4.0
+    build: https://github.com/azoff/imessage-server.git#v0.4.0:engine
     restart: unless-stopped
     environment:
       - RELAY_HOST=https://ob.azof.fr
@@ -224,7 +224,7 @@ services:
 
   # BlueBubbles-compatible API for clients (the Pixel's BlueBubbles app, KB) at bb.azof.fr.
   imessage-server:
-    image: ghcr.io/azoff/imessage-server:0.3.2
+    image: ghcr.io/azoff/imessage-server:0.4.0
     restart: unless-stopped
     environment:
       - BB_PASSWORD=${BB_PASSWORD:?}
