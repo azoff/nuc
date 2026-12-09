@@ -131,3 +131,10 @@ API (Cloudflare CNAME to `nuc.azof.fr`, DNS only).
   block an IP for 15 minutes.
 - Attachments are files under `$SHARED_MOUNT_PATH/imessage/attachments`.
 - Tests: `docker run --rm -v $PWD/imessage/server:/app -w /app node:22-bookworm-slim sh -c 'npm ci && npm test'`.
+
+### TODO
+
+- Once the iMessage server works end to end, move `imessage/` into its own
+  azoff-owned repo that publishes `azoff/imessage-engine` and
+  `azoff/imessage-server` images, and have this compose file reference those
+  images instead of `build:` dirs.
