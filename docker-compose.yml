@@ -203,8 +203,8 @@ services:
   # code: github.com/azoff/imessage-server). Built here from the tagged source,
   # since its image would redistribute OpenBubbles' binaries.
   imessage-engine:
-    image: azoff/imessage-engine:0.4.1
-    build: https://github.com/azoff/imessage-server.git#v0.4.1:engine
+    image: azoff/imessage-engine:0.4.2
+    build: https://github.com/azoff/imessage-server.git#v0.4.2:engine
     restart: unless-stopped
     environment:
       - RELAY_HOST=https://ob.azof.fr
