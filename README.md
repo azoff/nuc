@@ -116,10 +116,28 @@ API (Cloudflare CNAME to `nuc.azof.fr`, DNS only).
    Service accounts, Generate new private key) saved as
    `service-account.json` in `$SHARED_MOUNT_PATH/imessage/firebase/`.
    Without them the server runs socket-only.
-4. Deploy, then sign in at `https://bb.azof.fr/setup` (the password unlocks
-   it): phone number (the Pixel texts the REG-REQ shown and pastes back the
-   REG-RESP reply), Apple ID, 2FA code. That happens once.
+4. Deploy, then register the phone number from the Pixel with the phone-setup
+   app (below), and finish at `https://bb.azof.fr/setup?guid=<password>`:
+   Apple ID, then the 2FA code. That happens once.
 5. In the BlueBubbles app: server URL `https://bb.azof.fr`, the password.
+
+### Phone number (`imessage/phone-setup`)
+
+Apple registers a phone number by SMS: the phone texts a `REG-REQ` (carrying
+the engine's push token) to Apple's gateway for its carrier, and Apple replies
+with a signed `REG-RESP`. T-Mobile sends that reply as a hidden data SMS that no
+messaging app shows, so a small Android app on the Pixel does the exchange:
+
+1. Build it (needs penguino's `make android`): `imessage/phone-setup/build.sh`.
+2. Install it: `adb install -r imessage/phone-setup/build/phone-setup.apk`
+   (USB, or wireless debugging: `adb pair`, then `adb connect`).
+3. Open **iMessage Phone Setup**, enter the server URL and password, and tap
+   **Register this phone number**. It reads the carrier from the SIM, gets the
+   gateway and REG-REQ from the server, sends the text, and posts Apple's reply
+   back. The setup page then moves on to the Apple ID.
+
+It needs SMS send/receive and notification permissions. Keep it installed:
+the same exchange is how the number gets re-validated.
 
 ### Notes
 
@@ -138,3 +156,6 @@ API (Cloudflare CNAME to `nuc.azof.fr`, DNS only).
   azoff-owned repo that publishes `azoff/imessage-engine` and
   `azoff/imessage-server` images, and have this compose file reference those
   images instead of `build:` dirs.
+- The engine doesn't yet notice when Apple wants the phone number validated
+  again. When it does, have it ask through the server, and the phone-setup app
+  answer by itself (poll or push) instead of needing a tap.
