@@ -199,11 +199,12 @@ services:
     networks:
       - default
 
-  # The NUC's one registered iMessage device (README, "iMessage server").
-  # Signs in through the relay iPhone; nothing but imessage-server talks to it.
+  # The NUC's one registered iMessage device (README, "iMessage server";
+  # code: github.com/azoff/imessage-server). Built here from the tagged source,
+  # since its image would redistribute OpenBubbles' binaries.
   imessage-engine:
-    image: azoff/imessage-engine
-    build: imessage/engine
+    image: azoff/imessage-engine:0.1.0
+    build: https://github.com/azoff/imessage-server.git#v0.1.0:engine
     restart: unless-stopped
     environment:
       - RELAY_HOST=https://ob.azof.fr
@@ -223,8 +224,7 @@ services:
 
   # BlueBubbles-compatible API for clients (the Pixel's BlueBubbles app, KB) at bb.azof.fr.
   imessage-server:
-    image: azoff/imessage-server
-    build: imessage/server
+    image: ghcr.io/azoff/imessage-server:0.1.0
     restart: unless-stopped
     environment:
       - BB_PASSWORD=${BB_PASSWORD:?}
