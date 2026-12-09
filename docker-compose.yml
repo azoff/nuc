@@ -224,7 +224,7 @@ services:
 
   # BlueBubbles-compatible API for clients (the Pixel's BlueBubbles app, KB) at bb.azof.fr.
   imessage-server:
-    image: ghcr.io/azoff/imessage-server:0.4.3
+    image: ghcr.io/azoff/imessage-server:0.4.4
     restart: unless-stopped
     environment:
       - BB_PASSWORD=${BB_PASSWORD:?}
