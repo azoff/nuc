@@ -40,12 +40,12 @@ TODO
 ## iMessage (OpenBubbles relay)
 
 The spare iPhone 7 runs JJTech's Validation Relay (installed via TrollStore)
-and acts as the registration provider for OpenBubbles on the Pixel.
+and is the registration provider for `imessage-engine`.
 
 - `registration-relay` (Beeper's open-source relay) listens on `:8000`.
   The iPhone connects to it over the LAN. Port 8000 is never forwarded.
-- `ob-profile-proxy` ([OpenBubblesProxy](https://github.com/mkitchingh/OpenBubblesProxy),
-  built straight from GitHub) sits in front of the relay, rewrites the device
+- `relay-proxy` (`ghcr.io/azoff/imessage-relay-proxy`, from imessage-server's
+  `relay-proxy/`) sits in front of the relay, rewrites the device
   identity Apple rejects since Oct 2026, and only serves codes in
   `OB_ALLOWED_CODES`. nginx publishes it at `https://ob.azof.fr`, a
   Cloudflare CNAME to `nuc.azof.fr` (DNS only) like the other subdomains.
@@ -59,7 +59,7 @@ and acts as the registration provider for OpenBubbles on the Pixel.
    OB_ALLOWED_CODES=            # fill in at step 4
    ```
 
-2. Push to deploy. Check `docker compose logs -f registration-relay ob-profile-proxy`.
+2. Push to deploy. Check `docker compose logs -f registration-relay relay-proxy`.
 3. On the iPhone, in Validation Relay set Relay to **Custom**:
    `ws://aznuc.local:8000/api/v1/provider` (use the NUC's LAN IP if `.local`
    doesn't resolve). Note the registration code it shows.
@@ -70,8 +70,9 @@ and acts as the registration provider for OpenBubbles on the Pixel.
 
 ### Notes
 
-- Back up `$SHARED_MOUNT_PATH/openbubbles/data/registry.json`. Losing it
-  means registering again.
+- Back up `$SHARED_MOUNT_PATH/openbubbles/data/registry.json` (a copy from
+  2026-12-10 is in `~/backups` on the NUC). Losing it means registering again.
+  It's owned by uid 1000, relay-proxy's user.
 - `ob-relay-filter` sits between the proxy and the relay. Validation Relay only
   answers `get-version-info` and `get-validation-data`; any other command
   (`sign-data`, `activate`) gets an instant 401 there, as on Beeper's hosted

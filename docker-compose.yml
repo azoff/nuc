@@ -55,7 +55,7 @@ services:
         ${CCTV_LOGIN:-}@cctv.azof.fr -> http://${CCTV_IP:-tinypilot},
         ${PROWLARR_LOGIN:-}@prowl.azof.fr -> http://host.docker.internal:9696,
         tx.azof.fr -> http://host.docker.internal:9091,
-        ob.azof.fr -> http://ob-profile-proxy:8080,
+        ob.azof.fr -> http://relay-proxy:8080,
         bb.azof.fr -> http://imessage-server:1234,
       # bb.azof.fr: socket.io and attachment uploads.
       - WEBSOCKET=true
@@ -146,8 +146,8 @@ services:
 
   # ---------------------------------------------------------------------------
   # iMessage via OpenBubbles: the spare iPhone 7 (Validation Relay app) keeps a
-  # websocket open to registration-relay over the LAN; OpenBubbles on the Pixel
-  # talks to ob-profile-proxy through nginx at https://ob.azof.fr. The proxy
+  # websocket open to registration-relay over the LAN; imessage-engine reaches
+  # it through relay-proxy, published by nginx at https://ob.azof.fr. The proxy
   # patches the device identity Apple started rejecting in Oct 2026 and only
   # serves the relay codes listed in OB_ALLOWED_CODES. See README "iMessage".
   # ---------------------------------------------------------------------------
@@ -164,17 +164,16 @@ services:
     networks:
       - default
 
-  ob-profile-proxy:
-    image: azoff/ob-profile-proxy
-    build: https://github.com/mkitchingh/OpenBubblesProxy.git#main
+  # code: github.com/azoff/imessage-server, relay-proxy/.
+  relay-proxy:
+    image: ghcr.io/azoff/imessage-relay-proxy:0.5.0
     restart: unless-stopped
     environment:
       - UPSTREAM=http://ob-relay-filter:8000
-      - ALLOWED_CODES=${OB_ALLOWED_CODES:-}
-      - BIND=0.0.0.0
-      - PORT=8080
+      - ALLOWED_CODES=${OB_ALLOWED_CODES:?}
     volumes:
       # registry.json = the identity assigned to the relay iPhone. Never delete.
+      # Owned by uid 1000, the image's user.
       - ${SHARED_MOUNT_PATH:-/tmp}/openbubbles/data:/data
     depends_on:
       - ob-relay-filter
