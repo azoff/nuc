@@ -47,8 +47,12 @@ and is the registration provider for `imessage-engine`.
 - `relay-proxy` (`ghcr.io/azoff/imessage-relay-proxy`, from imessage-server's
   `relay-proxy/`) sits in front of the relay, rewrites the device
   identity Apple rejects since Oct 2026, and only serves codes in
-  `OB_ALLOWED_CODES`. nginx publishes it at `https://ob.azof.fr`, a
-  Cloudflare CNAME to `nuc.azof.fr` (DNS only) like the other subdomains.
+  `OB_ALLOWED_CODES`. Validation Relay only answers `get-version-info` and
+  `get-validation-data`; any other command (`sign-data`, `activate`) gets an
+  instant 401 from the proxy, as on Beeper's hosted relay, instead of timing
+  out and knocking the relay iPhone offline. It's only on the compose
+  network: since 2026-12-10 nothing outside the NUC uses it (`ob.azof.fr`
+  is retired).
 
 ### Setup
 
@@ -65,22 +69,21 @@ and is the registration provider for `imessage-engine`.
    doesn't resolve). Note the registration code it shows.
 4. Put that code in `OB_ALLOWED_CODES` in `.env` and redeploy, so the proxy
    rejects any other code.
-5. In OpenBubbles on the Pixel, choose the self-hosted relay, enter
-   `https://ob.azof.fr`, then the code.
+5. The engine signs in through `http://relay-proxy:8080` (below).
 
 ### Notes
 
 - Back up `$SHARED_MOUNT_PATH/openbubbles/data/registry.json` (a copy from
   2026-12-10 is in `~/backups` on the NUC). Losing it means registering again.
   It's owned by uid 1000, relay-proxy's user.
-- `ob-relay-filter` sits between the proxy and the relay. Validation Relay only
-  answers `get-version-info` and `get-validation-data`; any other command
-  (`sign-data`, `activate`) gets an instant 401 there, as on Beeper's hosted
-  relay, so the app falls back instead of timing out and knocking the relay
-  iPhone offline.
 - Keep the iPhone plugged in, on Wi-Fi, Auto-Lock off, signed out of Apple ID.
-- If the self-hosted relay misbehaves, set `UPSTREAM` back to
+- If the self-hosted relay misbehaves, set relay-proxy's `UPSTREAM` to
   `https://registration-relay.beeper.com` and point the iPhone at Beeper's relay.
+- The engine's registration keeps the relay URL it uses (`host` in
+  `$SHARED_MOUNT_PATH/imessage/engine/session/hw_info.plist`, now
+  `http://relay-proxy:8080`); `RELAY_HOST` only matters at sign-in. A backup
+  of that file from before the 2026-12-10 move (when it was
+  `https://ob.azof.fr`) is `$SHARED_MOUNT_PATH/imessage/engine/hw_info.plist.bak-20261210`.
 
 ## iMessage server
 
@@ -96,8 +99,7 @@ and `docs/api.md` cover how it works and the API.
 - `imessage-engine`: built on the NUC from the same tag
   (`build: https://github.com/azoff/imessage-server.git#v<version>:engine`),
   because a published image would redistribute OpenBubbles' binaries. It
-  reaches `https://ob.azof.fr` through this host's https-portal
-  (`extra_hosts`), not a hairpin through the router.
+  reaches `relay-proxy` over the compose network.
 
 ### Setup (done 2026-12-09)
 

@@ -55,7 +55,6 @@ services:
         ${CCTV_LOGIN:-}@cctv.azof.fr -> http://${CCTV_IP:-tinypilot},
         ${PROWLARR_LOGIN:-}@prowl.azof.fr -> http://host.docker.internal:9696,
         tx.azof.fr -> http://host.docker.internal:9091,
-        ob.azof.fr -> http://relay-proxy:8080,
         bb.azof.fr -> http://imessage-server:1234,
       # bb.azof.fr: socket.io and attachment uploads.
       - WEBSOCKET=true
@@ -147,9 +146,10 @@ services:
   # ---------------------------------------------------------------------------
   # iMessage via OpenBubbles: the spare iPhone 7 (Validation Relay app) keeps a
   # websocket open to registration-relay over the LAN; imessage-engine reaches
-  # it through relay-proxy, published by nginx at https://ob.azof.fr. The proxy
-  # patches the device identity Apple started rejecting in Oct 2026 and only
-  # serves the relay codes listed in OB_ALLOWED_CODES. See README "iMessage".
+  # it through relay-proxy, on the compose network only. The proxy patches the
+  # device identity Apple started rejecting in Oct 2026, answers the commands
+  # Validation Relay ignores with an instant 401, and only serves the relay
+  # codes listed in OB_ALLOWED_CODES. See README "iMessage".
   # ---------------------------------------------------------------------------
   registration-relay:
     image: ghcr.io/beeper/registration-relay:latest
@@ -166,33 +166,15 @@ services:
 
   # code: github.com/azoff/imessage-server, relay-proxy/.
   relay-proxy:
-    image: ghcr.io/azoff/imessage-relay-proxy:0.5.0
+    image: ghcr.io/azoff/imessage-relay-proxy:0.5.1
     restart: unless-stopped
     environment:
-      - UPSTREAM=http://ob-relay-filter:8000
+      - UPSTREAM=http://registration-relay:8000
       - ALLOWED_CODES=${OB_ALLOWED_CODES:?}
     volumes:
       # registry.json = the identity assigned to the relay iPhone. Never delete.
       # Owned by uid 1000, the image's user.
       - ${SHARED_MOUNT_PATH:-/tmp}/openbubbles/data:/data
-    depends_on:
-      - ob-relay-filter
-    networks:
-      - default
-
-  # Passes only the commands Validation Relay answers (get-version-info,
-  # get-validation-data). sign-data and activate get an instant 401, as on
-  # Beeper's hosted relay, so OpenBubbles falls back instead of waiting 60 s
-  # and getting the relay iPhone disconnected. See openbubbles/relay-filter.py.
-  ob-relay-filter:
-    image: python:3.12-alpine
-    restart: unless-stopped
-    command: ["python", "-u", "/app/relay-filter.py"]
-    environment:
-      - UPSTREAM=http://registration-relay:8000
-      - PORT=8000
-    volumes:
-      - ./openbubbles/relay-filter.py:/app/relay-filter.py:ro
     depends_on:
       - registration-relay
     networks:
@@ -202,11 +184,13 @@ services:
   # code: github.com/azoff/imessage-server). Built here from the tagged source,
   # since its image would redistribute OpenBubbles' binaries.
   imessage-engine:
-    image: azoff/imessage-engine:0.4.2
-    build: https://github.com/azoff/imessage-server.git#v0.4.2:engine
+    image: azoff/imessage-engine:0.5.1
+    build: https://github.com/azoff/imessage-server.git#v0.5.1:engine
     restart: unless-stopped
     environment:
-      - RELAY_HOST=https://ob.azof.fr
+      # Only used at sign-in: the registration keeps its own copy (host in
+      # session/hw_info.plist), which must match. See imessage-server's README.
+      - RELAY_HOST=http://relay-proxy:8080
       - RELAY_CODE=${IMESSAGE_RELAY_CODE:?}
       - IMESSAGE_ENGINE_TOKEN=${IMESSAGE_ENGINE_TOKEN:?}
       - SERVER_EVENTS_URL=http://imessage-server:1235/engine/event
@@ -214,16 +198,15 @@ services:
       # session/ holds the registration: never delete it (a new sign-in is a new device).
       - ${SHARED_MOUNT_PATH:-/tmp}/imessage/engine:/data
       - ${SHARED_MOUNT_PATH:-/tmp}/imessage/attachments:/attachments
-    extra_hosts:
-      # ob.azof.fr through this host's https-portal, not a hairpin through the router.
-      - "ob.azof.fr:host-gateway"
+    depends_on:
+      - relay-proxy
     networks:
       - imessage
-      - default
+      - default  # relay-proxy
 
   # BlueBubbles-compatible API for clients (the Pixel's BlueBubbles app, KB) at bb.azof.fr.
   imessage-server:
-    image: ghcr.io/azoff/imessage-server:0.4.6
+    image: ghcr.io/azoff/imessage-server:0.5.1
     restart: unless-stopped
     environment:
       - BB_PASSWORD=${BB_PASSWORD:?}
