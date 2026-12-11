@@ -129,3 +129,19 @@ once, so a recreated imessage-server gets 502s until nginx reloads.
 - The engine and the Pixel's OpenBubbles can't both be signed in: one relay
   iPhone backs one registered device.
 
+
+## Photos (Immich + iCloud)
+
+Your iCloud Photos library in the Immich apps, from
+[azoff/icloud-photos-bridge](https://github.com/azoff/icloud-photos-bridge).
+`icloudpd` downloads the library into `${PHOTOS_PATH}/icloud`; Immich
+(`immich-*`) reads that folder as a read-only external library.
+
+- `.env`: `PHOTOS_PATH` (internal disk for now, not the Plex drive),
+  `IMMICH_DB_PASSWORD`, `ICLOUD_USERNAME`, and `ICLOUD_SINCE` (only photos
+  taken on or after this date, while the disk is small: the library is ~227 GB).
+- iCloud sign-in: `ssh -L 8080:127.0.0.1:8080 azoff@nuc.azof.fr`, then
+  http://localhost:8080 for the Apple ID password and the 2FA code. Again about
+  every two months.
+- Immich admin without the proxy: `ssh -L 2283:127.0.0.1:2283 …`, then
+  http://localhost:2283.
