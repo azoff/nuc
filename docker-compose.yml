@@ -224,8 +224,9 @@ services:
       - default
 
   # Photos: the iCloud library in Immich (github.com/azoff/icloud-photos-bridge).
-  # icloudpd downloads it into ${PHOTOS_PATH}/icloud, Immich reads that folder as
-  # an external library and serves the Immich apps at photos.azof.fr.
+  # icloud-photos-sync mirrors it into ${PHOTOS_PATH}/icloud-library/library;
+  # Immich reads its _All-Photos folder as an external library and serves the
+  # Immich apps at photos.azof.fr.
   immich-server:
     image: ghcr.io/immich-app/immich-server:v3.4.2
     restart: unless-stopped
@@ -237,7 +238,7 @@ services:
       - REDIS_HOSTNAME=immich-redis
     volumes:
       - ${PHOTOS_PATH:?}/immich:/data
-      - ${PHOTOS_PATH:?}/icloud:/mnt/icloud:ro
+      - ${PHOTOS_PATH:?}/icloud-library/library:/mnt/icloud:ro
       - /etc/localtime:/etc/localtime:ro
     ports:
       - 127.0.0.1:2283:2283  # admin over ssh -L; clients use photos.azof.fr
@@ -284,42 +285,29 @@ services:
     networks:
       - photos
 
-  # Sign-in (Apple ID password, then the 2FA code) is icloudpd's web UI, which has
-  # no password of its own: localhost only, so `ssh -L 8080:127.0.0.1:8080`.
-  icloudpd:
-    image: icloudpd/icloudpd:1.36.0
+  # Mirrors the whole iCloud library into ${PHOTOS_PATH}/icloud-library/library
+  # (icloudpd's sign-in is refused by Apple since 2026-12-11; this one gets through).
+  # icloud-library is a 40 GB loop-mounted image (/etc/fstab), so until the new
+  # drive replaces it the full sync fills it and stops there, by design.
+  # The web UI (sync status, MFA when the trust token runs out, ~30 days) has no
+  # password of its own: localhost only, so `ssh -L 8090:127.0.0.1:8090`.
+  icloud-photos-sync:
+    image: steilerdev/icloud-photos-sync:5.0.2
     restart: unless-stopped
     user: "1000:1000"
-    command:
-      # Global options first; per-account options follow --username.
-      - icloudpd
-      - --watch-with-interval
-      - "1800"
-      - --password-provider
-      - webui
-      - --mfa-provider
-      - webui
-      - --webui-api
-      - --no-progress-bar
-      - --username
-      - ${ICLOUD_USERNAME:-}
-      - --directory
-      - /data
-      - --cookie-directory
-      - /config
-      - --size
-      - adjusted  # the edited version where there is one, else the original
-      - --folder-structure
-      - "{:%Y/%m}"
-      - --skip-created-before
-      - ${ICLOUD_SINCE:-1970-01-01}  # until the new drive: the internal disk holds ~45 GB
+    command: ["daemon"]
     environment:
+      - APPLE_ID_USER_FILE=/secrets/user
+      - APPLE_ID_PWD_FILE=/secrets/password
+      - SCHEDULE=0 */6 * * *
+      - MAX_RETRIES=2
+      - LOG_TO_CLI=true
       - TZ=America/Los_Angeles
     volumes:
-      - ${PHOTOS_PATH:?}/icloud:/data
-      - ${PHOTOS_PATH:?}/state/icloudpd:/config
+      - ${PHOTOS_PATH:?}/icloud-library/library:/opt/icloud-photos-library
+      - ${PHOTOS_PATH:?}/state/icloud-photos-sync:/secrets:ro
     ports:
-      - 127.0.0.1:8080:8080
+      - 127.0.0.1:8090:80
     networks:
       - photos
 

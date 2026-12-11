@@ -134,14 +134,23 @@ once, so a recreated imessage-server gets 502s until nginx reloads.
 
 Your iCloud Photos library in the Immich apps, from
 [azoff/icloud-photos-bridge](https://github.com/azoff/icloud-photos-bridge).
-`icloudpd` downloads the library into `${PHOTOS_PATH}/icloud`; Immich
-(`immich-*`) reads that folder as a read-only external library.
+[icloud-photos-sync](https://github.com/steilerDev/icloud-photos-sync) mirrors
+the whole library into `${PHOTOS_PATH}/icloud-library/library`; Immich
+(`immich-*`) reads its `_All-Photos` folder as a read-only external library.
+(icloudpd was replaced on 2026-12-11: Apple refuses its sign-in with a 503.)
 
-- `.env`: `PHOTOS_PATH` (internal disk for now, not the Plex drive),
-  `IMMICH_DB_PASSWORD`, `ICLOUD_USERNAME`, and `ICLOUD_SINCE` (only photos
-  taken on or after this date, while the disk is small: the library is ~227 GB).
-- iCloud sign-in: `ssh -L 8080:127.0.0.1:8080 azoff@nuc.azof.fr`, then
-  http://localhost:8080 for the Apple ID password and the 2FA code. Again about
-  every two months.
+- `.env`: `PHOTOS_PATH` (internal disk for now, not the Plex drive) and
+  `IMMICH_DB_PASSWORD`.
+- `${PHOTOS_PATH}/icloud-library` is a 40 GB ext4 image mounted from
+  `/etc/fstab` (`icloud-library.img`, `loop,nofail`). The library is ~227 GB, so
+  the full sync fills it and stops, by design, until the new drive replaces it:
+  mount the drive (or a bigger image) at that path, copy `library/` across, and
+  restart `icloud-photos-sync`.
+- The Apple ID and password are files in `${PHOTOS_PATH}/state/icloud-photos-sync`
+  (`user`, `password`, mode 600). The trust token lives in
+  `library/.icloud-photos-sync` and lasts ~30 days; when it runs out, MFA again
+  in the web UI: `ssh -L 8090:127.0.0.1:8090 azoff@nuc.azof.fr`, then
+  http://localhost:8090 (also shows sync status and starts a sync by hand).
+- Syncs every 6 hours (`SCHEDULE`).
 - Immich admin without the proxy: `ssh -L 2283:127.0.0.1:2283 …`, then
   http://localhost:2283.
