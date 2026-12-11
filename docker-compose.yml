@@ -291,18 +291,28 @@ services:
     restart: unless-stopped
     user: "1000:1000"
     command:
+      # Global options first; per-account options follow --username.
       - icloudpd
-      - --username=${ICLOUD_USERNAME:-}
-      - --directory=/data
-      - --cookie-directory=/config
-      - --size=adjusted  # the edited version where there is one, else the original
-      - --folder-structure={:%Y/%m}
-      - --skip-created-before=${ICLOUD_SINCE:-1970-01-01}  # until the new drive: the internal disk holds ~45 GB
-      - --watch-with-interval=1800
-      - --password-provider=webui
-      - --mfa-provider=webui
+      - --watch-with-interval
+      - "1800"
+      - --password-provider
+      - webui
+      - --mfa-provider
+      - webui
       - --webui-api
       - --no-progress-bar
+      - --username
+      - ${ICLOUD_USERNAME:-}
+      - --directory
+      - /data
+      - --cookie-directory
+      - /config
+      - --size
+      - adjusted  # the edited version where there is one, else the original
+      - --folder-structure
+      - "{:%Y/%m}"
+      - --skip-created-before
+      - ${ICLOUD_SINCE:-1970-01-01}  # until the new drive: the internal disk holds ~45 GB
     environment:
       - TZ=America/Los_Angeles
     volumes:
