@@ -316,6 +316,30 @@ services:
     networks:
       - photos
 
+  # Sends what the Pixel's Immich app backs up (the camera folder) to iCloud
+  # Photos, then archives the phone copy once iCloud's copy is in Immich.
+  # Photos taken from its first run (2026-12-11 18:58 PT) on; UPLOAD_SINCE in
+  # .env moves that back. Its own trusted session, ~30 days; when Apple asks
+  # again: docker compose run --rm icloud-uploader login
+  icloud-uploader:
+    image: ghcr.io/azoff/icloud-photos-uploader:0.1.0
+    restart: unless-stopped
+    user: "1000:1000"
+    environment:
+      - IMMICH_URL=http://immich-server:2283
+      - IMMICH_API_KEY=${IMMICH_API_KEY:?}
+      - APPLE_ID_USER_FILE=/secrets/user
+      - APPLE_ID_PWD_FILE=/secrets/password
+      - UPLOAD_SINCE=${UPLOAD_SINCE:-}
+      - TZ=America/Los_Angeles
+    volumes:
+      - ${PHOTOS_PATH:?}/state/icloud-uploader:/state
+      - ${PHOTOS_PATH:?}/state/icloud-photos-sync:/secrets:ro
+    depends_on:
+      - immich-server
+    networks:
+      - photos
+
 volumes:
   https-portal-data:
   immich-model-cache:
