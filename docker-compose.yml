@@ -56,9 +56,14 @@ services:
         ${PROWLARR_LOGIN:-}@prowl.azof.fr -> http://host.docker.internal:9696,
         tx.azof.fr -> http://host.docker.internal:9091,
         bb.azof.fr -> http://imessage-server:1234,
-      # bb.azof.fr: socket.io and attachment uploads.
+        photos.azof.fr -> http://immich-server:2283,
+      # bb.azof.fr: socket.io and attachment uploads. photos.azof.fr: the Immich
+      # apps' backups, where one phone video can be several GB (Immich's own
+      # proxy guide uses 50000M and 600s).
       - WEBSOCKET=true
-      - CLIENT_MAX_BODY_SIZE=100M
+      - CLIENT_MAX_BODY_SIZE=50000M
+      - PROXY_READ_TIMEOUT=600s
+      - PROXY_SEND_TIMEOUT=600s
 
   plex:
     image: azoff/plex
