@@ -41,6 +41,7 @@ services:
       - ${NGINX_VHOST_DIR:?}:/var/www/vhosts/${NGINX_VHOST_NAME:?}
       - https-portal-data:/var/lib/https-portal
       - nginx-logs:/var/log/nginx
+      - ./nginx/nginx.conf.erb:/var/lib/nginx-conf/nginx.conf.erb:ro
     networks:
       - default
     ports:
@@ -340,29 +341,33 @@ services:
     networks:
       - monitoring
 
-  prometheus:
-    image: prom/prometheus:v3.17.0
+  # alerts and bans: https://github.com/TheDuffman85/crowdsec-web-ui
+  crowdsec-web-ui:
+    image: ghcr.io/theduffman85/crowdsec-web-ui:2026.12.5
     restart: unless-stopped
+    environment:
+      - CONFIG_INSTANCE_LAPI_URL=http://crowdsec:8080
+      - CONFIG_INSTANCE_LAPI_AUTH_USERNAME=crowdsec-web-ui
+      - CONFIG_INSTANCE_LAPI_AUTH_PASSWORD=${CROWDSEC_UI_PASSWORD:?}
     volumes:
-      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-      - prometheus-data:/prometheus
+      - crowdsec-ui-data:/app/data
+    ports:
+      - 127.0.0.1:3000:3000
     networks:
       - monitoring
 
-  # dashboards: https://github.com/crowdsecurity/grafana-dashboards
-  grafana:
-    image: grafana/grafana:13.3.3
+  # live traffic from the nginx log: https://goaccess.io
+  goaccess:
+    image: allinurl/goaccess:1.13.1
     restart: unless-stopped
-    environment:
-      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:?}
-      - GF_USERS_ALLOW_SIGN_UP=false
-      - GF_ANALYTICS_REPORTING_ENABLED=false
+    entrypoint: ["sh", "-c"]
+    command: ["goaccess /var/log/nginx/access.log --log-format=COMBINED -o /srv/index.html --real-time-html --addr=0.0.0.0 --port=7890 --ws-url=ws://localhost:7890 --persist --restore --db-path=/data --daemonize && exec httpd -f -p 7880 -h /srv"]
     volumes:
-      - ./monitoring/grafana:/etc/grafana/provisioning:ro
-      - ./monitoring/dashboards:/var/lib/grafana/dashboards:ro
-      - grafana-data:/var/lib/grafana
+      - nginx-logs:/var/log/nginx:ro
+      - goaccess-data:/data
     ports:
-      - 127.0.0.1:3000:3000
+      - 127.0.0.1:7880:7880
+      - 127.0.0.1:7890:7890
     networks:
       - monitoring
 
@@ -372,8 +377,8 @@ volumes:
   nginx-logs:
   crowdsec-config:
   crowdsec-data:
-  prometheus-data:
-  grafana-data:
+  crowdsec-ui-data:
+  goaccess-data:
 
 networks:
   monitoring:
