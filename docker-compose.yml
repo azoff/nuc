@@ -45,7 +45,6 @@ services:
     ports:
       - 80:80
       - 443:443
-    env_file: .env
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
@@ -70,7 +69,8 @@ services:
       - ${SHARED_MOUNT_PATH:-/tmp}/plex/data:/data:ro
       - ${SHARED_MOUNT_PATH:-/tmp}/plex/config:/config
       - ${PLEX_TRANSCODE_PATH:-/tmp/plex/transcode}:/transcode
-    env_file: .env
+    environment:
+      - PLEX_CLAIM=${PLEX_CLAIM:-}
     devices:
       - /dev/dri:/dev/dri
     network_mode: host
@@ -83,7 +83,6 @@ services:
       - ${SHARED_MOUNT_PATH:-/tmp}/plex/data:/downloads
       - ${SHARED_MOUNT_PATH:-/tmp}/transmission/config:/config
       - ${SHARED_MOUNT_PATH:-/tmp}/transmission/watch:/watch
-    env_file: .env
     environment:
       - USER=${TRANSMISSION_USER:-transmission}
       - PASS=${TRANSMISSION_PASSWORD:-transmission}
@@ -94,7 +93,6 @@ services:
   prowlarr:
     image: lscr.io/linuxserver/prowlarr:latest
     restart: unless-stopped
-    env_file: .env
     network_mode: service:vpn
     environment:
       - TZ=${TZ:-America/Los_Angeles}
@@ -265,34 +263,32 @@ services:
     user: "1000:1000"
     command: ["daemon"]
     environment:
-      - APPLE_ID_USER_FILE=/secrets/user
-      - APPLE_ID_PWD_FILE=/secrets/password
+      - APPLE_ID_USER=${APPLE_ID_USER:?}
+      - APPLE_ID_PWD=${APPLE_ID_PWD:?}
       - SCHEDULE=0 */6 * * *
       - MAX_RETRIES=2
       - LOG_TO_CLI=true
       - TZ=America/Los_Angeles
     volumes:
       - ${PHOTOS_PATH:?}/icloud-library/library:/opt/icloud-photos-library
-      - ${PHOTOS_PATH:?}/state/icloud-photos-sync:/secrets:ro
     ports:
       - 127.0.0.1:8090:80  # no auth of its own
     networks:
       - photos
 
   icloud-uploader:
-    image: ghcr.io/azoff/icloud-photos-uploader:0.1.0
+    image: ghcr.io/azoff/icloud-photos-uploader:0.1.1
     restart: unless-stopped
     user: "1000:1000"
     environment:
       - IMMICH_URL=http://immich-server:2283
       - IMMICH_API_KEY=${IMMICH_API_KEY:?}
-      - APPLE_ID_USER_FILE=/secrets/user
-      - APPLE_ID_PWD_FILE=/secrets/password
+      - APPLE_ID_USER=${APPLE_ID_USER:?}
+      - APPLE_ID_PWD=${APPLE_ID_PWD:?}
       - UPLOAD_SINCE=${UPLOAD_SINCE:-}
       - TZ=America/Los_Angeles
     volumes:
       - ${PHOTOS_PATH:?}/state/icloud-uploader:/state
-      - ${PHOTOS_PATH:?}/state/icloud-photos-sync:/secrets:ro
     depends_on:
       - immich-server
     networks:
@@ -300,19 +296,24 @@ services:
 
   # https://github.com/azoff/reminders-sync
   reminders-sync:
-    image: ghcr.io/azoff/reminders-sync:0.1.0
+    image: ghcr.io/azoff/reminders-sync:0.2.0
     restart: unless-stopped
     user: "1000:1000"
     environment:
-      - APPLE_ID_USER_FILE=/secrets/user
-      - APPLE_ID_PWD_FILE=/secrets/password
+      - APPLE_ID_USER=${APPLE_ID_USER:?}
+      - APPLE_ID_PWD=${APPLE_ID_PWD:?}
       - SHARED_SESSION_DIR=/shared-session
       - REMINDERS_LIST=${REMINDERS_LIST:?}
       - TICKTICK_PROJECT=${TICKTICK_PROJECT:?}
+      - TICKTICK_CLIENT_ID=${TICKTICK_CLIENT_ID:?}
+      - TICKTICK_CLIENT_SECRET=${TICKTICK_CLIENT_SECRET:?}
+      - TICKTICK_TOKEN=${TICKTICK_TOKEN:?}
+      - TICKTICK_TOKEN_EXPIRES=${TICKTICK_TOKEN_EXPIRES:-}
+      - AMAZON_COOKIES_B64=${AMAZON_COOKIES_B64:-}
+      - AMAZON_LIST_ID=${AMAZON_LIST_ID:-}
       - TZ=America/Los_Angeles
     volumes:
       - ${SHARED_MOUNT_PATH:-/tmp}/reminders-sync:/state
-      - ${PHOTOS_PATH:?}/state/icloud-photos-sync:/secrets:ro
       - ${PHOTOS_PATH:?}/state/icloud-uploader/session:/shared-session:ro
     networks:
       - default
