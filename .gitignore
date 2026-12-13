@@ -5,3 +5,5 @@ pdf/__pycache__
 pdf/promptsnode_modules/
 NOTES.md
 .env.*
+crowdsec/profiles.yaml
+crowdsec/firewall-bouncer.yaml

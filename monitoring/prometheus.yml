@@ -1,0 +1,6 @@
+scrape_configs:
+  - job_name: crowdsec
+    static_configs:
+      - targets: ["crowdsec:6060"]
+        labels:
+          machine: nuc

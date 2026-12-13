@@ -1,0 +1,10 @@
+# what crowdsec reads: https://docs.crowdsec.net/docs/data_sources/file
+filenames:
+  - /var/log/nginx/access.log
+labels:
+  type: nginx
+---
+filenames:
+  - /var/log/host/auth.log
+labels:
+  type: syslog

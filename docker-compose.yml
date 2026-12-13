@@ -40,6 +40,7 @@ services:
     volumes:
       - ${NGINX_VHOST_DIR:?}:/var/www/vhosts/${NGINX_VHOST_NAME:?}
       - https-portal-data:/var/lib/https-portal
+      - nginx-logs:/var/log/nginx
     networks:
       - default
     ports:
@@ -52,6 +53,7 @@ services:
       - DOMAINS=${NGINX_DOMAINS:?}
       # large uploads and websockets: https://immich.app/docs/administration/reverse-proxy
       - WEBSOCKET=true
+      - ACCESS_LOG=default
       - CLIENT_MAX_BODY_SIZE=50000M
       - PROXY_READ_TIMEOUT=600s
       - PROXY_SEND_TIMEOUT=600s
@@ -318,11 +320,63 @@ services:
     networks:
       - default
 
+  # traffic monitor: https://docs.crowdsec.net (actions: crowdsec/*.example)
+  crowdsec:
+    image: crowdsecurity/crowdsec:v1.8.3
+    restart: unless-stopped
+    environment:
+      - COLLECTIONS=crowdsecurity/nginx crowdsecurity/sshd crowdsecurity/linux crowdsecurity/base-http-scenarios crowdsecurity/http-cve
+      - BOUNCER_KEY_host_firewall=${CROWDSEC_BOUNCER_KEY:?}
+      - TZ=America/Los_Angeles
+    volumes:
+      - ./crowdsec/acquis.yaml:/etc/crowdsec/acquis.yaml:ro
+      - ./crowdsec/profiles.yaml:/etc/crowdsec/profiles.yaml:ro
+      - crowdsec-config:/etc/crowdsec
+      - crowdsec-data:/var/lib/crowdsec/data
+      - nginx-logs:/var/log/nginx:ro
+      - /var/log:/var/log/host:ro
+    ports:
+      - 127.0.0.1:8080:8080
+    networks:
+      - monitoring
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    restart: unless-stopped
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus-data:/prometheus
+    networks:
+      - monitoring
+
+  # dashboards: https://github.com/crowdsecurity/grafana-dashboards
+  grafana:
+    image: grafana/grafana:13.3.3
+    restart: unless-stopped
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:?}
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_ANALYTICS_REPORTING_ENABLED=false
+    volumes:
+      - ./monitoring/grafana:/etc/grafana/provisioning:ro
+      - ./monitoring/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana-data:/var/lib/grafana
+    ports:
+      - 127.0.0.1:3000:3000
+    networks:
+      - monitoring
+
 volumes:
   https-portal-data:
   immich-model-cache:
+  nginx-logs:
+  crowdsec-config:
+  crowdsec-data:
+  prometheus-data:
+  grafana-data:
 
 networks:
+  monitoring:
   internal:
   imessage:
   photos:

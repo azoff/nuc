@@ -1,0 +1,31 @@
+# copy to firewall-bouncer.yaml (git-ignored); `make crowdsec-host` links it into /etc/crowdsec/bouncers
+# options: https://docs.crowdsec.net/u/bouncers/firewall
+mode: nftables
+update_frequency: 10s
+log_mode: file
+log_dir: /var/log/
+log_level: info
+api_url: http://127.0.0.1:8080/
+api_key: ${CROWDSEC_BOUNCER_KEY}
+deny_action: DROP
+deny_log: true
+deny_log_prefix: "crowdsec: "
+supported_decisions_types:
+  - ban
+nftables:
+  ipv4:
+    enabled: true
+    set-only: false
+    table: crowdsec
+    chain: crowdsec-chain
+    priority: -10
+  ipv6:
+    enabled: true
+    set-only: false
+    table: crowdsec6
+    chain: crowdsec6-chain
+    priority: -10
+# forward covers the ports docker publishes
+nftables_hooks:
+  - input
+  - forward

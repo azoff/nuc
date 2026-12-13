@@ -56,3 +56,15 @@ deploy-key:
 	[ -f ~/.ssh/id_ed25519.pub ] || ssh-keygen -t ed25519 -C "nuc" -f ~/.ssh/id_ed25519
 	cat ~/.ssh/id_ed25519.pub
 	ssh git@github.com
+
+# host firewall that enforces crowdsec's bans: https://docs.crowdsec.net/u/bouncers/firewall
+crowdsec-host:
+	[ -f crowdsec/firewall-bouncer.yaml ] || cp crowdsec/firewall-bouncer.yaml.example crowdsec/firewall-bouncer.yaml
+	curl -s https://install.crowdsec.net | sudo sh
+	sudo apt install -y crowdsec-firewall-bouncer-nftables
+	sudo ln -sfv $(CURDIR)/crowdsec/firewall-bouncer.yaml /etc/crowdsec/bouncers/crowdsec-firewall-bouncer.yaml
+	sudo mkdir -p /etc/systemd/system/crowdsec-firewall-bouncer.service.d
+	printf '[Service]\nEnvironmentFile=$(CURDIR)/.env\n' | sudo tee /etc/systemd/system/crowdsec-firewall-bouncer.service.d/env.conf
+	sudo systemctl daemon-reload
+	sudo systemctl restart crowdsec-firewall-bouncer
+	sudo systemctl --no-pager status crowdsec-firewall-bouncer

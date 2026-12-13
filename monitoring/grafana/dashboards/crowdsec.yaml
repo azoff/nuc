@@ -1,0 +1,6 @@
+apiVersion: 1
+providers:
+  - name: crowdsec
+    folder: CrowdSec
+    options:
+      path: /var/lib/grafana/dashboards
