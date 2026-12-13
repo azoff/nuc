@@ -1,0 +1,7 @@
+.DS_Store
+.env
+plex/config
+pdf/__pycache__
+pdf/promptsnode_modules/
+NOTES.md
+.env.*
