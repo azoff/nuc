@@ -360,16 +360,22 @@ services:
   goaccess:
     image: allinurl/goaccess:1.13.1
     restart: unless-stopped
-    entrypoint: ["sh", "-c"]
-    command: ["goaccess /var/log/nginx/access.log --log-format=COMBINED -o /srv/index.html --real-time-html --addr=0.0.0.0 --port=7890 --ws-url=ws://localhost:7890 --persist --restore --db-path=/data --daemonize && exec httpd -f -p 7880 -h /srv"]
+    command: ["/var/log/nginx/access.log", "--log-format=COMBINED", "-o", "/srv/index.html", "--real-time-html", "--port=7890", "--ws-url=ws://localhost:7890", "--persist", "--restore", "--db-path=/data"]
     volumes:
       - nginx-logs:/var/log/nginx:ro
       - goaccess-data:/data
+      - goaccess-html:/srv
+    ports:
+      - 127.0.0.1:7890:7890
+
+  goaccess-web:
+    image: busybox:1.37
+    restart: unless-stopped
+    command: ["httpd", "-f", "-p", "7880", "-h", "/srv"]
+    volumes:
+      - goaccess-html:/srv:ro
     ports:
       - 127.0.0.1:7880:7880
-      - 127.0.0.1:7890:7890
-    networks:
-      - monitoring
 
 volumes:
   https-portal-data:
@@ -379,6 +385,7 @@ volumes:
   crowdsec-data:
   crowdsec-ui-data:
   goaccess-data:
+  goaccess-html:
 
 networks:
   monitoring:
