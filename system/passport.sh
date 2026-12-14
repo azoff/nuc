@@ -39,7 +39,8 @@ docker compose stop immich-server icloud-photos-sync
 lib="$PHOTOS/icloud-library/library/"
 copy() { rsync -aHAX --info=progress2 "$1" "$2"; [ -z "$(rsync -aHAXn --itemize-changes "$1" "$2")" ]; }
 if [ -d "$lib" ]; then
-  copy "$lib" "$SHARED/photos/icloud-library/"
+  # a copy marked done has been syncing since; copying the old one again would undo that
+  [ -e "$SHARED/photos/icloud-library/.copied-from-loop" ] || copy "$lib" "$SHARED/photos/icloud-library/"
   umount "$PHOTOS/icloud-library"
   sed -i '\#icloud-library.img#d' /etc/fstab; systemctl daemon-reload
   rm -f "$PHOTOS/icloud-library.img"; rmdir "$PHOTOS/icloud-library"
