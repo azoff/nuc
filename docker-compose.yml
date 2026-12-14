@@ -167,8 +167,8 @@ services:
 
   # built here: a published image would redistribute OpenBubbles' binaries
   imessage-engine:
-    image: azoff/imessage-engine:0.5.5
-    build: https://github.com/azoff/imessage-server.git#v0.5.5:engine
+    image: azoff/imessage-engine:0.5.9
+    build: https://github.com/azoff/imessage-server.git#v0.5.9:engine
     restart: unless-stopped
     environment:
       - RELAY_HOST=http://relay-proxy:8080
