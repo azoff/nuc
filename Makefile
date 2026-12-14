@@ -68,3 +68,7 @@ crowdsec-host:
 	sudo systemctl daemon-reload
 	sudo systemctl restart crowdsec-firewall-bouncer
 	sudo systemctl --no-pager status crowdsec-firewall-bouncer
+
+# formats the WD Passport and moves the photo data onto it; follow with: journalctl -fu passport
+passport:
+	sudo systemd-run --unit=passport --collect --setenv=FORCE=$(FORCE) $(CURDIR)/system/passport.sh

@@ -212,8 +212,17 @@ services:
       - DB_DATABASE_NAME=immich
       - REDIS_HOSTNAME=immich-redis
     volumes:
-      - ${PHOTOS_PATH:?}/immich:/data
-      - ${PHOTOS_PATH:?}/icloud-library/library:/mnt/icloud:ro
+      - type: bind
+        source: ${PASSPORT_MOUNT_PATH:?}/photos/immich
+        target: /data
+        bind:
+          create_host_path: false  # fail, not fill the root disk, if the drive is missing
+      - type: bind
+        source: ${PASSPORT_MOUNT_PATH:?}/photos/icloud-library
+        target: /mnt/icloud
+        read_only: true
+        bind:
+          create_host_path: false  # fail, not fill the root disk, if the drive is missing
       - /etc/localtime:/etc/localtime:ro
     ports:
       - 127.0.0.1:2283:2283
@@ -273,7 +282,11 @@ services:
       - LOG_TO_CLI=true
       - TZ=America/Los_Angeles
     volumes:
-      - ${PHOTOS_PATH:?}/icloud-library/library:/opt/icloud-photos-library
+      - type: bind
+        source: ${PASSPORT_MOUNT_PATH:?}/photos/icloud-library
+        target: /opt/icloud-photos-library
+        bind:
+          create_host_path: false  # fail, not fill the root disk, if the drive is missing
     ports:
       - 127.0.0.1:8090:80  # no auth of its own
     networks:
