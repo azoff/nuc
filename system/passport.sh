@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Formats the WD My Passport as ext4 at PASSPORT_MOUNT_PATH and moves the photo data onto it from the root disk.
+# Formats the WD My Passport as ext4 at PASSPORT_MOUNT_PATH, and moves the photo data off the root disk onto SHARED_MOUNT_PATH.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [ "$(id -u)" = 0 ] || { echo "run as root: make passport"; exit 1; }
 envget() { grep -E "^$1=" .env | tail -1 | cut -d= -f2-; }
-MNT=$(envget PASSPORT_MOUNT_PATH); PHOTOS=$(envget PHOTOS_PATH)
-[ -n "$MNT" ] && [ -n "$PHOTOS" ] || { echo "PASSPORT_MOUNT_PATH and PHOTOS_PATH must be set in .env"; exit 1; }
+MNT=$(envget PASSPORT_MOUNT_PATH); PHOTOS=$(envget PHOTOS_PATH); SHARED=$(envget SHARED_MOUNT_PATH)
+[ -n "$MNT" ] && [ -n "$PHOTOS" ] && [ -n "$SHARED" ] || { echo "PASSPORT_MOUNT_PATH, PHOTOS_PATH and SHARED_MOUNT_PATH must be set in .env"; exit 1; }
+mountpoint -q "$SHARED" || { echo "$SHARED is not mounted"; exit 1; }
 
 shopt -s nullglob
 ids=(/dev/disk/by-id/usb-WD_My_Passport_*-0:0)
@@ -31,22 +32,22 @@ uuid=$(blkid -s UUID -o value "${disk}1")
 grep -q "$uuid" /etc/fstab || echo "UUID=$uuid $MNT ext4 defaults,nofail,x-systemd.device-timeout=30s 0 2" >> /etc/fstab
 mkdir -p "$MNT"; systemctl daemon-reload
 mountpoint -q "$MNT" || mount "$MNT"
-install -d -o 1000 -g 1000 "$MNT/photos" "$MNT/photos/icloud-library"
-install -d -o root -g root "$MNT/photos/immich"
+install -d -o 1000 -g 1000 "$SHARED/photos" "$SHARED/photos/icloud-library"
+install -d -o root -g root "$SHARED/photos/immich"
 
 docker compose stop immich-server icloud-photos-sync
 lib="$PHOTOS/icloud-library/library/"
 copy() { rsync -aHAX --info=progress2 "$1" "$2"; [ -z "$(rsync -aHAXn --itemize-changes "$1" "$2")" ]; }
 if [ -d "$lib" ]; then
-  copy "$lib" "$MNT/photos/icloud-library/"
+  copy "$lib" "$SHARED/photos/icloud-library/"
   umount "$PHOTOS/icloud-library"
   sed -i '\#icloud-library.img#d' /etc/fstab; systemctl daemon-reload
   rm -f "$PHOTOS/icloud-library.img"; rmdir "$PHOTOS/icloud-library"
 fi
 if [ -d "$PHOTOS/immich" ]; then
-  copy "$PHOTOS/immich/" "$MNT/photos/immich/"
+  copy "$PHOTOS/immich/" "$SHARED/photos/immich/"
   rm -rf "$PHOTOS/immich"
 fi
 
 docker compose --compatibility up -d --no-deps immich-server icloud-photos-sync
-df -h "$MNT" /
+df -h "$MNT" "$SHARED" /

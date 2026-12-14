@@ -213,12 +213,12 @@ services:
       - REDIS_HOSTNAME=immich-redis
     volumes:
       - type: bind
-        source: ${PASSPORT_MOUNT_PATH:?}/photos/immich
+        source: ${SHARED_MOUNT_PATH:?}/photos/immich
         target: /data
         bind:
           create_host_path: false  # fail, not fill the root disk, if the drive is missing
       - type: bind
-        source: ${PASSPORT_MOUNT_PATH:?}/photos/icloud-library
+        source: ${SHARED_MOUNT_PATH:?}/photos/icloud-library
         target: /mnt/icloud
         read_only: true
         bind:
@@ -283,7 +283,7 @@ services:
       - TZ=America/Los_Angeles
     volumes:
       - type: bind
-        source: ${PASSPORT_MOUNT_PATH:?}/photos/icloud-library
+        source: ${SHARED_MOUNT_PATH:?}/photos/icloud-library
         target: /opt/icloud-photos-library
         bind:
           create_host_path: false  # fail, not fill the root disk, if the drive is missing
