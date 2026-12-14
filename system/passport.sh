@@ -18,7 +18,7 @@ if [ "$(blkid -s LABEL -o value "${disk}1" 2>/dev/null)" != passport ]; then
   # refuse to format a drive holding anything beyond the factory files, unless FORCE=1
   tmp=$(mktemp -d); mount -o ro "${disk}1" "$tmp"
   extra=$(find "$tmp" -mindepth 1 -maxdepth 1 ! -iname 'System Volume Information' ! -iname '$RECYCLE.BIN' \
-    ! -iname '*WD*' ! -iname 'autorun.inf' ! -iname '*.ico' ! -iname '*.url' -printf '%f\n')
+    ! -iname '*WD*' ! -iname '*Western Digital*' ! -iname 'autorun.inf' ! -iname '*.ico' ! -iname '*.url' -printf '%f\n')
   umount "$tmp"; rmdir "$tmp"
   if [ -n "$extra" ] && [ "${FORCE:-0}" != 1 ]; then echo "not formatting, the drive holds:"; echo "$extra"; exit 1; fi
   wipefs -a "$disk"
