@@ -185,7 +185,7 @@ services:
       - default
 
   imessage-server:
-    image: ghcr.io/azoff/imessage-server:0.5.6
+    image: ghcr.io/azoff/imessage-server:0.5.8
     restart: unless-stopped
     environment:
       - BB_PASSWORD=${BB_PASSWORD:?}
