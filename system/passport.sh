@@ -37,6 +37,7 @@ install -d -o root -g root "$SHARED/photos/immich"
 
 docker compose stop immich-server icloud-photos-sync
 lib="$PHOTOS/icloud-library/library/"
+while pgrep -f "rsync.*$lib" >/dev/null; do sleep 10; done  # a copy started by hand finishes first
 copy() { rsync -aHAX --info=progress2 "$1" "$2"; [ -z "$(rsync -aHAXn --itemize-changes "$1" "$2")" ]; }
 if [ -d "$lib" ]; then
   # a copy marked done has been syncing since; copying the old one again would undo that
