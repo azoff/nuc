@@ -334,7 +334,7 @@ services:
 
   # https://github.com/azoff/reminders-sync
   reminders-sync:
-    image: ghcr.io/azoff/reminders-sync:0.2.0
+    image: ghcr.io/azoff/reminders-sync:0.3.0
     restart: unless-stopped
     user: "1000:1000"
     environment:
@@ -349,6 +349,9 @@ services:
       - TICKTICK_TOKEN_EXPIRES=${TICKTICK_TOKEN_EXPIRES:-}
       - AMAZON_COOKIES_B64=${AMAZON_COOKIES_B64:-}
       - AMAZON_LIST_ID=${AMAZON_LIST_ID:-}
+      - KEEP_EMAIL=${KEEP_EMAIL:-}
+      - KEEP_MASTER_TOKEN=${KEEP_MASTER_TOKEN:-}
+      - KEEP_LIST=${KEEP_LIST:-Grocery List}
       - TZ=America/Los_Angeles
     volumes:
       - ${SHARED_MOUNT_PATH:-/tmp}/reminders-sync:/state
