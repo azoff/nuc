@@ -306,7 +306,7 @@ services:
       - photos
 
   icloud-uploader:
-    image: ghcr.io/azoff/icloud-photos-uploader:0.1.1
+    image: ghcr.io/azoff/icloud-photos-uploader:0.1.2
     restart: unless-stopped
     user: "1000:1000"
     environment:
