@@ -82,7 +82,12 @@ services:
           cpus: "2.0"
           memory: 10G
     volumes:
-      - ${SHARED_MOUNT_PATH:-/tmp}/plex/data:/data:ro
+      - type: bind
+        source: ${PASSPORT_MOUNT_PATH:?}/plex/data
+        target: /data
+        read_only: true
+        bind:
+          create_host_path: false
       - ${SHARED_MOUNT_PATH:-/tmp}/plex/config:/config
       - ${PLEX_TRANSCODE_PATH:-/tmp/plex/transcode}:/transcode
     environment:
@@ -96,7 +101,11 @@ services:
     build: transmission
     restart: unless-stopped
     volumes:
-      - ${SHARED_MOUNT_PATH:-/tmp}/plex/data:/downloads
+      - type: bind
+        source: ${PASSPORT_MOUNT_PATH:?}/plex/data
+        target: /downloads
+        bind:
+          create_host_path: false
       - ${SHARED_MOUNT_PATH:-/tmp}/transmission/config:/config
       - ${SHARED_MOUNT_PATH:-/tmp}/transmission/watch:/watch
     environment:
