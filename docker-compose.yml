@@ -333,16 +333,19 @@ services:
     networks:
       - photos
 
-  # server notices: services post status texts here; it also watches every container (notices/)
+  # server notices: services post status texts here; it also watches every container and web/SSH traffic (notices/)
   notices:
     build: notices
     restart: unless-stopped
     environment:
       - NOTICE_TOKEN=${NOTICE_TOKEN:?}
       - DELIVER_URL=http://imessage-server:1235/notice
+      - DASHBOARD_HINT=Bans: https://${CROWDSEC_DOMAIN:?} · traffic: https://${TRAFFIC_DOMAIN:?}
       - TZ=America/Los_Angeles
     volumes:
       - /var/lib/docker/containers:/containers:ro
+      - nginx-logs:/logs/nginx:ro
+      - /var/log:/logs/host:ro
       - ./notices/ignore.tsv:/etc/notices/ignore.tsv:ro
       - notices-state:/state
     networks:
@@ -389,6 +392,7 @@ services:
     volumes:
       - ./crowdsec/acquis.yaml:/etc/crowdsec/acquis.yaml:ro
       - ./crowdsec/profiles.yaml:/etc/crowdsec/profiles.yaml:ro
+      - ./crowdsec/own-apps.yaml:/etc/crowdsec/parsers/s02-enrich/own-apps.yaml:ro
       - crowdsec-config:/etc/crowdsec
       - crowdsec-data:/var/lib/crowdsec/data
       - nginx-logs:/var/log/nginx:ro

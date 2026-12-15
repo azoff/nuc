@@ -1,0 +1,7 @@
+# A successful API call means a signed-in app (BlueBubbles, Immich...): never count it toward a ban
+name: local/own-apps
+description: "Successful API calls come from signed-in apps"
+whitelist:
+  reason: "signed-in app traffic"
+  expression:
+    - "evt.Meta.log_type == 'http_access-log' && evt.Parsed.status matches '^[123]' && (evt.Parsed.request startsWith '/api/' || evt.Parsed.request startsWith '/socket.io/')"

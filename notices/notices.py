@@ -8,10 +8,15 @@ The watcher reads Docker's own files (CONTAINERS_DIR, mounted read-only):
   - config.v2.json: a container that goes unhealthy, crashes or restarts
   - <id>-json.log: new kinds of error lines, one message per container per burst;
     a kind already reported is quiet for QUIET_HOURS. IGNORE_FILE lists lines to skip.
+
+Traffic reads the web server's access log (NGINX_LOG) and sshd's (AUTH_LOG) for spikes worth a look:
+server errors, floods of failed requests, request surges, waves of failed SSH sign-ins, and an
+SSH sign-in from a network not seen before. Each kind is reported at most once per COOLDOWN_MINUTES.
 """
 
 from __future__ import annotations
 
+import ipaddress
 import json
 import logging
 import os
@@ -19,7 +24,7 @@ import re
 import threading
 import time
 import urllib.request
-from collections import deque
+from collections import Counter, deque
 from hmac import compare_digest
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -244,6 +249,139 @@ class Watcher:
             self._save()
 
 
+class Tail:
+    """New complete lines of a log file that gets rotated (renamed and recreated, or truncated)."""
+
+    def __init__(self, path: str, from_start: bool = False):
+        self.path, self.inode, self.offset = path, None, 0
+        self.from_start = from_start
+
+    def lines(self) -> list[str]:
+        try:
+            st = os.stat(self.path)
+        except OSError:
+            return []
+        if self.inode is None:
+            self.inode, self.offset = st.st_ino, (0 if self.from_start else st.st_size)
+        if st.st_ino != self.inode or st.st_size < self.offset:
+            self.inode, self.offset = st.st_ino, 0
+        if st.st_size == self.offset:
+            return []
+        with open(self.path, "rb") as f:
+            f.seek(self.offset)
+            chunk = f.read(8 << 20)
+        end = chunk.rfind(b"\n") + 1
+        self.offset += end
+        return chunk[:end].decode("utf-8", "replace").splitlines()
+
+
+NGINX = re.compile(r'^(\S+) \S+ \S+ \[[^\]]+\] "(\S+) (\S*)[^"]*" (\d{3}) ')
+SSH_FAIL = re.compile(r"sshd\[\d+\]: (Failed password|Invalid user|Connection closed by authenticating user"
+                      r"|Disconnected from invalid user|.*maximum authentication attempts)")
+SSH_IP = re.compile(r"([0-9.]{7,15}|[0-9a-fA-F:]*:[0-9a-fA-F:]+) port \d+")
+SSH_OK = re.compile(r"sshd\[\d+\]: Accepted (\S+) for (\S+) from (\S+) port")
+
+# per 5 minutes; normal on this server is ~10 errors and ~100 requests, with scans up to ~300 errors
+LIMITS = {"http_5xx": 10, "http_4xx": 250, "http_all": 1500, "ssh_fail": 150}
+
+
+def network(ip: str) -> str | None:
+    """The network a sign-in came from (/16 or /48: phones hop addresses), or None for a private one."""
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return None
+    if a.is_private or a.is_loopback:
+        return None
+    return str(ipaddress.ip_network(f"{ip}/{16 if a.version == 4 else 48}", strict=False))
+
+
+class Traffic:
+    """Spikes in web and SSH failures, from the logs, as one text per incident."""
+
+    def __init__(self, nginx_log: str, auth_log: str, outbox: Outbox, state_path: str,
+                 window: int = 300, cooldown: int = 3600, limits: dict | None = None, hint: str = ""):
+        self.web, self.auth = Tail(nginx_log), Tail(auth_log)
+        self.outbox, self.state_path, self.hint = outbox, state_path, hint
+        self.window, self.cooldown, self.limits = window, cooldown, {**LIMITS, **(limits or {})}
+        self.events: deque[tuple] = deque()  # (when, kind, source, detail)
+        self.alerted: dict[str, float] = {}
+        self.known: set[str] = self._load(auth_log)
+
+    def _load(self, auth_log: str) -> set[str]:
+        try:
+            with open(self.state_path, encoding="utf-8") as f:
+                return set(json.load(f))
+        except (OSError, ValueError):
+            pass
+        # first run: the networks already in the log are known, so this doesn't start with a pile of texts
+        known = set()
+        for path in (auth_log + ".1", auth_log):
+            for line in Tail(path, from_start=True).lines():
+                m = SSH_OK.search(line)
+                if m and network(m.group(3)):
+                    known.add(network(m.group(3)))
+        self._save(known)
+        return known
+
+    def _save(self, known: set[str]) -> None:
+        tmp = self.state_path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(sorted(known), f)
+        os.replace(tmp, self.state_path)
+
+    def scan(self, now: float | None = None) -> None:
+        now = time.time() if now is None else now
+        for line in self.web.lines():
+            m = NGINX.match(line)
+            if not m:
+                continue
+            ip, method, path, status = m.groups()
+            detail = f"{status} {method} {path[:60]}"
+            self.events.append((now, "http_all", ip, detail))
+            if status[0] == "5":
+                self.events.append((now, "http_5xx", ip, detail))
+            elif status[0] == "4" and status != "499":  # 499: the client hung up
+                self.events.append((now, "http_4xx", ip, detail))
+        for line in self.auth.lines():
+            if SSH_FAIL.search(line):
+                m = SSH_IP.search(line)
+                self.events.append((now, "ssh_fail", m.group(1) if m else "?", ""))
+            elif m := SSH_OK.search(line):
+                how, user, ip = m.groups()
+                net = network(ip)
+                if net and net not in self.known:
+                    self.known.add(net)
+                    self._save(self.known)
+                    self.outbox.add(f"SSH: {user} signed in ({how}) from {ip}, a network not seen before.")
+        while self.events and now - self.events[0][0] > self.window:
+            self.events.popleft()
+        self._check(now)
+
+    def _check(self, now: float) -> None:
+        mins = self.window // 60
+        for kind, limit in self.limits.items():
+            evs = [e for e in self.events if e[1] == kind]
+            if len(evs) < limit or now - self.alerted.get(kind, -1e12) < self.cooldown:
+                continue
+            self.alerted[kind] = now
+            ip, n = Counter(e[2] for e in evs).most_common(1)[0]
+            details = Counter(e[3] for e in evs if e[2] == ip).most_common(1)
+            what = f", mostly {details[0][0]}" if details and details[0][0] else ""
+            top = f"Top source {ip} ({n}{what})."
+            if kind == "http_5xx":
+                common = Counter(e[3] for e in evs).most_common(1)[0][0]
+                text = f"Web: {len(evs)} server errors in {mins} min, mostly {common}. A service may be down."
+            elif kind == "http_4xx":
+                text = f"Web: {len(evs)} failed requests in {mins} min. {top}"
+            elif kind == "http_all":
+                text = f"Web: traffic surge, {len(evs)} requests in {mins} min. {top}"
+            else:
+                srcs = len({e[2] for e in evs})
+                text = f"SSH: {len(evs)} failed sign-in lines in {mins} min from {srcs} addresses. {top}"
+            self.outbox.add(text + (f"\n{self.hint}" if self.hint else ""))
+
+
 def serve(outbox: Outbox, token: str, port: int) -> None:
     class Handler(BaseHTTPRequestHandler):
         def do_GET(self):
@@ -286,13 +424,20 @@ def main() -> None:
     watcher = Watcher(os.environ.get("CONTAINERS_DIR", "/containers"), outbox, os.path.join(state_dir, "seen.json"),
                       load_ignore(os.environ.get("IGNORE_FILE", "/etc/notices/ignore.tsv")),
                       env_int("QUIET_HOURS", 24), env_int("BURST_SECONDS", 30))
+    traffic = Traffic(os.environ.get("NGINX_LOG", "/logs/nginx/access.log"),
+                      os.environ.get("AUTH_LOG", "/logs/host/auth.log"), outbox,
+                      os.path.join(state_dir, "ssh-networks.json"),
+                      cooldown=env_int("COOLDOWN_MINUTES", 60) * 60,
+                      limits={k: env_int(f"LIMIT_{k.upper()}", v) for k, v in LIMITS.items()},
+                      hint=os.environ.get("DASHBOARD_HINT", "").strip())
     threading.Thread(target=serve, args=(outbox, token, env_int("PORT", 8080)), daemon=True).start()
-    log.info("watching %s", watcher.root)
+    log.info("watching %s, %s and %s", watcher.root, traffic.web.path, traffic.auth.path)
     while True:
-        try:
-            watcher.scan()
-        except Exception as e:  # noqa: BLE001 - the watcher must outlive anything it reads
-            log.exception("scan failed: %s", e)
+        for scanner in (watcher, traffic):
+            try:
+                scanner.scan()
+            except Exception as e:  # noqa: BLE001 - the watcher must outlive anything it reads
+                log.exception("scan failed: %s", e)
         outbox.flush()
         with open(os.path.join(state_dir, "heartbeat"), "w", encoding="utf-8") as f:
             f.write(str(int(time.time())))

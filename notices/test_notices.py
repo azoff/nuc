@@ -5,7 +5,7 @@ import time
 import unittest
 
 import notices
-from notices import Outbox, Watcher, signature
+from notices import Outbox, Traffic, Watcher, signature
 
 
 class OutboxTest(unittest.TestCase):
@@ -104,3 +104,64 @@ class WatcherTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TrafficTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        d = self.dir.name
+        self.web, self.auth = os.path.join(d, "access.log"), os.path.join(d, "auth.log")
+        with open(self.auth + ".1", "w") as f:
+            f.write("Dec 14 05:10:19 host sshd[1]: Accepted publickey for me from 52.10.0.7 port 5 ssh2\n")
+        open(self.web, "w").close()
+        open(self.auth, "w").close()
+        self.sent = []
+        self.t = Traffic(self.web, self.auth, Outbox("", "", 0, 100, send=self.sent.append),
+                         os.path.join(d, "known.json"), limits={"http_4xx": 5}, hint="see the dashboard")
+        self.t.scan(now=0)
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def write(self, path, *lines):
+        with open(path, "a") as f:
+            f.write("".join(l + "\n" for l in lines))
+
+    def req(self, ip, status, path="/.env"):
+        return f'{ip} - - [15/Dec/2026:18:00:00 +0000] "GET {path} HTTP/1.1" {status} 0 "" "x" "-"'
+
+    def flush(self):
+        self.t.outbox.flush()
+        return self.sent
+
+    def test_a_flood_of_failed_requests_is_one_text_naming_the_source(self):
+        self.write(self.web, *[self.req("198.51.100.9", 401)] * 4, self.req("192.0.2.1", 404), self.req("192.0.2.1", 200))
+        self.t.scan(now=10)
+        self.assertEqual(len(self.flush()), 1)
+        self.assertIn("5 failed requests", self.sent[0])
+        self.assertIn("198.51.100.9 (4, mostly 401 GET /.env)", self.sent[0])
+        self.assertIn("see the dashboard", self.sent[0])
+        self.write(self.web, *[self.req("198.51.100.9", 401)] * 10)
+        self.t.scan(now=20)
+        self.assertEqual(len(self.flush()), 1)  # cooling down
+
+    def test_errors_spread_over_more_than_the_window_are_not_a_spike(self):
+        for i in range(5):
+            self.write(self.web, self.req("198.51.100.9", 404))
+            self.t.scan(now=i * 100)
+        self.assertEqual(self.flush(), [])
+
+    def test_ssh_sign_in_from_a_new_network_only(self):
+        self.write(self.auth,
+                   "Dec 15 10:00:00 host sshd[2]: Accepted publickey for me from 52.10.200.1 port 5 ssh2",  # known /16
+                   "Dec 15 10:00:01 host sshd[3]: Accepted publickey for me from 192.168.1.5 port 5 ssh2",  # LAN
+                   "Dec 15 10:00:02 host sshd[4]: Accepted publickey for me from 34.90.1.20 port 5 ssh2")
+        self.t.scan(now=10)
+        self.assertEqual(len(self.flush()), 1)
+        self.assertIn("34.90.1.20, a network not seen before", self.sent[0])
+
+    def test_rotated_log_is_read_from_its_start(self):
+        os.rename(self.web, self.web + ".1")
+        self.write(self.web, *[self.req("198.51.100.9", 444, "/")] * 5)
+        self.t.scan(now=10)
+        self.assertEqual(len(self.flush()), 1)
