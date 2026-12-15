@@ -1,5 +1,7 @@
 # Error lines that aren't worth a text: container-name regex <TAB> line regex
-immich-database	duplicate key value violates unique constraint "asset_ownerId_libraryId_checksum_idx"
+immich-(database|server)	duplicate key value violates unique constraint "asset_ownerId_libraryId_checksum_idx"
+# the same refusal as Immich reports it: a library scan meeting a photo it already has under another name
+immich-server	Unable to run job handler \(LibrarySyncFiles\): PostgresError: duplicate key
 # CrowdSec works without its optional cloud console
 crowdsec	not enrolled in the console
 # OpenBubbles drops Focus updates it cannot parse (an upstream rustpush bug); nothing to act on here
