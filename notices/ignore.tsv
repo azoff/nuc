@@ -1,2 +1,4 @@
 # Error lines that aren't worth a text: container-name regex <TAB> line regex
 immich-database	duplicate key value violates unique constraint "asset_ownerId_libraryId_checksum_idx"
+# CrowdSec works without its optional cloud console
+crowdsec	not enrolled in the console
