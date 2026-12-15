@@ -22,7 +22,6 @@ services:
     build: nginx
     restart: unless-stopped
     volumes:
-      - ${NGINX_VHOST_DIR:?}:/var/www/vhosts/${NGINX_VHOST_NAME:?}
       - https-portal-data:/var/lib/https-portal
       - nginx-logs:/var/log/nginx
       - ./nginx/nginx.conf.erb:/var/lib/nginx-conf/nginx.conf.erb:ro
