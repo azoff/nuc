@@ -1,0 +1,99 @@
+import json
+import os
+import tempfile
+import time
+import unittest
+
+import notices
+from notices import Outbox, Watcher, signature
+
+
+class OutboxTest(unittest.TestCase):
+    def test_dedupes_and_rate_limits(self):
+        sent = []
+        o = Outbox("", "", dedupe_seconds=600, max_per_hour=2, send=sent.append)
+        self.assertTrue(o.add("a"))
+        self.assertFalse(o.add("a"))
+        o.add("b")
+        o.add("c")
+        o.flush()
+        self.assertEqual((sent, o.muted), (["a", "b"], 1))
+
+    def test_a_failed_delivery_is_retried(self):
+        sent, down = [], [True]
+
+        def send(text):
+            if down[0]:
+                raise OSError("deliverer restarting")
+            sent.append(text)
+        o = Outbox("", "", 600, 20, send=send)
+        o.add("a")
+        o.flush()
+        down[0] = False
+        o.flush()
+        self.assertEqual(sent, ["a"])
+
+
+class WatcherTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.TemporaryDirectory()
+        self.root = self.dir.name
+        self.sent = []
+        self.outbox = Outbox("", "", 0, 100, send=self.sent.append)
+        self.w = Watcher(self.root, self.outbox, os.path.join(self.root, "seen.json"),
+                         notices.load_ignore(os.devnull), quiet_hours=24, burst_seconds=0)
+
+    def tearDown(self):
+        self.dir.cleanup()
+
+    def container(self, cid, name="app", **state):
+        d = os.path.join(self.root, cid)
+        os.makedirs(d, exist_ok=True)
+        st = {"Running": True, "ExitCode": 0, "RestartCount": 0, **state}
+        with open(os.path.join(d, "config.v2.json"), "w") as f:
+            json.dump({"Name": f"/{name}", "State": st}, f)
+        open(os.path.join(d, f"{cid}-json.log"), "a").close()
+
+    def log(self, cid, *lines):
+        with open(os.path.join(self.root, cid, f"{cid}-json.log"), "a") as f:
+            for line in lines:
+                f.write(json.dumps({"log": line + "\n", "stream": "stdout"}) + "\n")
+
+    def scan(self):
+        self.w.scan()
+        self.outbox.flush()
+
+    def test_new_kinds_of_errors_once_old_lines_never(self):
+        self.container("c1")
+        self.log("c1", "ERROR old, before we started")
+        self.scan()
+        self.log("c1", "INFO fine", "ERROR job 41 failed", "ERROR job 42 failed", "Traceback (most recent call last):")
+        self.scan()
+        self.log("c1", "ERROR job 43 failed")
+        self.scan()
+        self.assertEqual(self.sent, ["app logged new errors:\n• ERROR job 41 failed\n• Traceback (most recent call last):"])
+
+    def test_unhealthy_crash_and_stop_but_not_a_recreate(self):
+        self.container("c1", "db")
+        self.container("c2", "web")
+        self.scan()
+        self.container("c1", "db", Health={"Status": "unhealthy", "Log": [{"Output": "no answer"}]})
+        self.container("c2", "web", RestartCount=1, ExitCode=1)
+        self.scan()
+        self.assertEqual(sorted(self.sent), ["db is unhealthy: no answer",
+                                             "web crashed and restarted (exit code 1, 1 restarts)."])
+        self.container("c2", "web", Running=False, ExitCode=2, RestartCount=1)
+        self.container("c1", "db", Running=False, ExitCode=1, Health={"Status": "unhealthy"})
+        self.scan()
+        os.remove(os.path.join(self.root, "c1", "config.v2.json"))  # c1 was being replaced
+        notices.CONFIRM_SECONDS = 0
+        self.scan()
+        self.assertEqual(self.sent[2:], ["web stopped (exit code 2)."])
+
+    def test_signature_ignores_ids_numbers_and_payloads(self):
+        self.assertEqual(signature("\x1b[31mERROR\x1b[0m upload 3f2a9c1e-11aa-4b2c-9d0e-123456789abc {\"id\": 7} took 12ms"),
+                         signature("ERROR upload 0a0a0a0a-22bb-4c3d-8e9f-abcdefabcdef {\"id\": 9} took 3ms"))
+
+
+if __name__ == "__main__":
+    unittest.main()

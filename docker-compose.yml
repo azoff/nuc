@@ -333,6 +333,21 @@ services:
     networks:
       - photos
 
+  # server notices: services post status texts here; it also watches every container (notices/)
+  notices:
+    build: notices
+    restart: unless-stopped
+    environment:
+      - NOTICE_TOKEN=${NOTICE_TOKEN:?}
+      - DELIVER_URL=http://imessage-server:1235/notice
+      - TZ=America/Los_Angeles
+    volumes:
+      - /var/lib/docker/containers:/containers:ro
+      - ./notices/ignore.tsv:/etc/notices/ignore.tsv:ro
+      - notices-state:/state
+    networks:
+      - default
+
   # https://github.com/azoff/reminders-sync
   reminders-sync:
     image: ghcr.io/azoff/reminders-sync:0.5.0
@@ -353,7 +368,7 @@ services:
       - KEEP_EMAIL=${KEEP_EMAIL:-}
       - KEEP_MASTER_TOKEN=${KEEP_MASTER_TOKEN:-}
       - KEEP_LIST=${KEEP_LIST:-Grocery List}
-      - NOTICE_URL=http://imessage-server:1235/notice
+      - NOTICE_URL=http://notices:8080/notice
       - NOTICE_TOKEN=${NOTICE_TOKEN:?}
       - TZ=America/Los_Angeles
     volumes:
@@ -422,6 +437,7 @@ volumes:
   crowdsec-ui-data:
   goaccess-data:
   goaccess-html:
+  notices-state:
 
 networks:
   monitoring:
