@@ -90,6 +90,13 @@ class WatcherTest(unittest.TestCase):
         self.scan()
         self.assertEqual(self.sent[2:], ["web stopped (exit code 2)."])
 
+    def test_failed_sign_ins_count_as_errors(self):
+        self.container("c1", "ui")
+        self.scan()
+        self.log("c1", "[2026-12-15T18:03:26Z] Authentication failed (general): HTTP 401: Unauthorized")
+        self.scan()
+        self.assertEqual(len(self.sent), 1)
+
     def test_signature_ignores_ids_numbers_and_payloads(self):
         self.assertEqual(signature("\x1b[31mERROR\x1b[0m upload 3f2a9c1e-11aa-4b2c-9d0e-123456789abc {\"id\": 7} took 12ms"),
                          signature("ERROR upload 0a0a0a0a-22bb-4c3d-8e9f-abcdefabcdef {\"id\": 9} took 3ms"))

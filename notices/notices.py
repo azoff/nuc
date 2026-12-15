@@ -27,7 +27,8 @@ log = logging.getLogger("notices")
 
 ERROR = re.compile(
     r"\b(ERROR|CRITICAL|FATAL|PANIC)\b|Traceback \(most recent call last\)|panicked at|Uncaught|Unhandled"
-    r"|level=(error|fatal)|\"level\":\s*\"(error|fatal)\"|\[(error|crit|alert|emerg)\]")
+    r"|level=(error|fatal)|\"level\":\s*\"(error|fatal)\"|\[(error|crit|alert|emerg)\]"
+    r"|(?i:authentication failed|unauthorized|login failed|invalid credentials)")
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 CLEAN_EXIT = {0, 137, 143}  # stopped on purpose (SIGTERM, or SIGKILL after the stop timeout)
 CONFIRM_SECONDS = 15  # a stopped container still there this much later wasn't just being replaced
