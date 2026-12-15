@@ -90,6 +90,17 @@ class WatcherTest(unittest.TestCase):
         self.scan()
         self.assertEqual(self.sent[2:], ["web stopped (exit code 2)."])
 
+    def test_a_stopped_or_redeployed_container_is_not_unhealthy(self):
+        self.container("c1", "app", Health={"Status": "healthy"})
+        self.scan()
+        self.container("c1", "app", Running=False, ExitCode=0, Health={"Status": "unhealthy"})  # docker stop
+        self.scan()
+        self.container("c1", "app", Health={"Status": "starting"})
+        self.scan()
+        self.container("c1", "app", Health={"Status": "healthy"})
+        self.scan()
+        self.assertEqual(self.sent, [])
+
     def test_failed_sign_ins_count_as_errors(self):
         self.container("c1", "ui")
         self.scan()

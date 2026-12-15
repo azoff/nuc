@@ -185,10 +185,11 @@ class Watcher:
         self.states[cid] = now
         if was is None:
             return
-        if now["health"] == "unhealthy" and was["health"] != "unhealthy":
+        # docker marks a stopped container unhealthy (every redeploy does that): only a running one counts
+        if now["running"] and now["health"] == "unhealthy" and not (was["running"] and was["health"] == "unhealthy"):
             out = ((st.get("Health") or {}).get("Log") or [{}])[-1].get("Output", "").strip()[:300]
             self.outbox.add(f"{name} is unhealthy" + (f": {out}" if out else "."))
-        elif was["health"] == "unhealthy" and now["health"] == "healthy":
+        elif was["running"] and was["health"] == "unhealthy" and now["health"] == "healthy":
             self.outbox.add(f"{name} is healthy again.")
         if was["running"] and not now["running"] and (now["oom"] or now["exit"] not in CLEAN_EXIT):
             why = "ran out of memory" if now["oom"] else f"exit code {now['exit']}"
