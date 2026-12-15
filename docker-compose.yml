@@ -207,11 +207,12 @@ services:
       - default
 
   imessage-server:
-    image: ghcr.io/azoff/imessage-server:0.5.9
+    image: ghcr.io/azoff/imessage-server:0.6.0
     restart: unless-stopped
     environment:
       - BB_PASSWORD=${BB_PASSWORD:?}
       - IMESSAGE_ENGINE_TOKEN=${IMESSAGE_ENGINE_TOKEN:?}
+      - NOTICE_TOKEN=${NOTICE_TOKEN:?}
       - ENGINE_URL=http://imessage-engine:3021
     volumes:
       - ${SHARED_MOUNT_PATH:-/tmp}/imessage/server:/data
@@ -334,7 +335,7 @@ services:
 
   # https://github.com/azoff/reminders-sync
   reminders-sync:
-    image: ghcr.io/azoff/reminders-sync:0.4.0
+    image: ghcr.io/azoff/reminders-sync:0.5.0
     restart: unless-stopped
     user: "1000:1000"
     environment:
@@ -352,6 +353,8 @@ services:
       - KEEP_EMAIL=${KEEP_EMAIL:-}
       - KEEP_MASTER_TOKEN=${KEEP_MASTER_TOKEN:-}
       - KEEP_LIST=${KEEP_LIST:-Grocery List}
+      - NOTICE_URL=http://imessage-server:1235/notice
+      - NOTICE_TOKEN=${NOTICE_TOKEN:?}
       - TZ=America/Los_Angeles
     volumes:
       - ${SHARED_MOUNT_PATH:-/tmp}/reminders-sync:/state
