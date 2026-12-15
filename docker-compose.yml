@@ -265,31 +265,9 @@ services:
     networks:
       - photos
 
-  icloud-photos-sync:
-    image: steilerdev/icloud-photos-sync:5.0.2
-    restart: unless-stopped
-    user: "1000:1000"
-    command: ["daemon"]
-    environment:
-      - APPLE_ID_USER=${APPLE_ID_USER:?}
-      - APPLE_ID_PWD=${APPLE_ID_PWD:?}
-      - SCHEDULE=0 */6 * * *
-      - MAX_RETRIES=2
-      - LOG_TO_CLI=true
-      - TZ=America/Los_Angeles
-    volumes:
-      - type: bind
-        source: ${SHARED_MOUNT_PATH:?}/photos/icloud-library
-        target: /opt/icloud-photos-library
-        bind:
-          create_host_path: false  # fail, not fill the root disk, if the drive is missing
-    ports:
-      - 127.0.0.1:8090:80  # no auth of its own
-    networks:
-      - photos
-
+  # iCloud Photos <-> Immich on one Apple session: phone backups up, the library down to icloud-library
   icloud-uploader:
-    image: ghcr.io/azoff/icloud-photos-uploader:0.1.2
+    image: ghcr.io/azoff/icloud-photos-uploader:0.2.0
     restart: unless-stopped
     user: "1000:1000"
     environment:
@@ -298,9 +276,16 @@ services:
       - APPLE_ID_USER=${APPLE_ID_USER:?}
       - APPLE_ID_PWD=${APPLE_ID_PWD:?}
       - UPLOAD_SINCE=${UPLOAD_SINCE:-}
+      - DOWNLOAD_DIR=/library
+      - DOWNLOAD_MINUTES=60
       - TZ=America/Los_Angeles
     volumes:
       - ${PHOTOS_PATH:?}/state/icloud-uploader:/state
+      - type: bind
+        source: ${SHARED_MOUNT_PATH:?}/photos/icloud-library
+        target: /library
+        bind:
+          create_host_path: false  # fail, not fill the root disk, if the drive is missing
     depends_on:
       - immich-server
     networks:
@@ -326,7 +311,7 @@ services:
 
   # https://github.com/azoff/reminders-sync
   reminders-sync:
-    image: ghcr.io/azoff/reminders-sync:0.6.0
+    image: ghcr.io/azoff/reminders-sync:0.7.0
     restart: unless-stopped
     user: "1000:1000"
     environment:
