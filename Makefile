@@ -57,6 +57,14 @@ deploy-key:
 	cat ~/.ssh/id_ed25519.pub
 	ssh git@github.com
 
+# SSH: keys only, one account, few guesses per connection (system/sshd-hardening.conf)
+# The file sorts before Ubuntu's 50-cloud-init.conf, and sshd keeps the first value it reads.
+ssh-hardening:
+	sudo install -m 644 system/sshd-hardening.conf /etc/ssh/sshd_config.d/10-nuc-hardening.conf
+	sudo sshd -t || { sudo rm -f /etc/ssh/sshd_config.d/10-nuc-hardening.conf; exit 1; }
+	sudo systemctl reload ssh
+	sudo sshd -T | grep -E '^(passwordauthentication|kbdinteractiveauthentication|permitrootlogin|allowusers|maxauthtries|logingracetime|maxstartups) '
+
 # host firewall that enforces crowdsec's bans: https://docs.crowdsec.net/u/bouncers/firewall
 crowdsec-host:
 	[ -f crowdsec/firewall-bouncer.yaml ] || cp crowdsec/firewall-bouncer.yaml.example crowdsec/firewall-bouncer.yaml

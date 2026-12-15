@@ -1,33 +1,4 @@
 services:
-  sftp:
-    image: azoff/sftp
-    build: sftp
-    restart: unless-stopped
-    ports:
-      - 2222:22
-    volumes:
-      - type: bind
-        source: ${PASSPORT_MOUNT_PATH:?}/sftp/home
-        target: /home
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ${PASSPORT_MOUNT_PATH:?}/sftp/etc
-        target: /etc/sftp
-        read_only: true
-        bind:
-          create_host_path: false
-      - type: bind
-        source: ${PASSPORT_MOUNT_PATH:?}/sftp/ssh
-        target: /etc/ssh
-        bind:
-          create_host_path: false
-      - ./sftp/sshd_config:/etc/ssh/sshd_config:ro
-      - ./sftp/set-permissions.sh:/etc/sftp.d/set-permissions.sh:ro
-    command: "${SFTP_USERS:?}"
-    networks:
-      - default
-
   ddns:
     image: favonia/cloudflare-ddns:latest
     restart: unless-stopped
