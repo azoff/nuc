@@ -340,7 +340,7 @@ services:
     environment:
       - NOTICE_TOKEN=${NOTICE_TOKEN:?}
       - DELIVER_URL=http://imessage-server:1235/notice
-      - DASHBOARD_HINT=Bans: https://${CROWDSEC_DOMAIN:?} · traffic: https://${TRAFFIC_DOMAIN:?}
+      - "DASHBOARD_HINT=Bans: https://${CROWDSEC_DOMAIN:?} · traffic: https://${TRAFFIC_DOMAIN:?}"
       - TZ=America/Los_Angeles
     volumes:
       - /var/lib/docker/containers:/containers:ro
