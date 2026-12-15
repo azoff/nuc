@@ -97,6 +97,14 @@ class WatcherTest(unittest.TestCase):
         self.scan()
         self.assertEqual(len(self.sent), 1)
 
+    def test_our_own_log_is_not_read(self):
+        self.w.me = "c1"
+        self.container("c1abc", "notices")
+        self.scan()
+        self.log("c1abc", "INFO notice: app logged a new error: | • ERROR boom")
+        self.scan()
+        self.assertEqual(self.sent, [])
+
     def test_signature_ignores_ids_numbers_and_payloads(self):
         self.assertEqual(signature("\x1b[31mERROR\x1b[0m upload 3f2a9c1e-11aa-4b2c-9d0e-123456789abc {\"id\": 7} took 12ms"),
                          signature("ERROR upload 0a0a0a0a-22bb-4c3d-8e9f-abcdefabcdef {\"id\": 9} took 3ms"))

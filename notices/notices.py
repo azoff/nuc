@@ -134,6 +134,7 @@ class Watcher:
         self.stopped: dict[str, tuple] = {}  # container id -> (when, message), confirmed on a later scan
         self.seen: dict[str, float] = self._load()
         self.first = True
+        self.me = os.environ.get("HOSTNAME", "") or "\0"  # Docker sets it to our container id's start
 
     def _load(self) -> dict:
         try:
@@ -162,7 +163,8 @@ class Watcher:
                 continue  # mid-write
             name = cfg.get("Name", cid[:12]).lstrip("/")
             self._state(cid, name, cfg.get("State", {}))
-            self._logs(cid, name)
+            if not cid.startswith(self.me):  # our own log repeats every notice: reading it would loop
+                self._logs(cid, name)
         for cid in set(self.states) - set(ids):
             self.states.pop(cid)
             self.offsets.pop(cid, None)
