@@ -78,3 +78,9 @@ keep-login:
 	umask 077 && docker compose run --rm -T reminders-sync keep-login > .env.keep
 	sed -i '/^KEEP_\(EMAIL\|MASTER_TOKEN\)=/d' .env && sed -i -e '$$a\' .env && cat .env.keep >> .env && rm -f .env.keep
 	docker compose --compatibility up -d --no-deps reminders-sync
+
+# signs reminders-sync in to Google Tasks: paste the OAuth client ID and secret, approve, then paste the address the browser lands on
+tasks-login:
+	umask 077 && docker compose run --rm -T reminders-sync tasks-login > .env.tasks
+	sed -i '/^GOOGLE_TASKS_\(CLIENT_ID\|CLIENT_SECRET\|REFRESH_TOKEN\)=/d' .env && sed -i -e '$$a\' .env && cat .env.tasks >> .env && rm -f .env.tasks
+	docker compose --compatibility up -d --no-deps reminders-sync
