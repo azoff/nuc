@@ -36,6 +36,9 @@ services:
     environment:
       - STAGE=${CERT_STAGE:-local}
       - DOMAINS=${NGINX_DOMAINS:?}
+      # look containers up per request (cached 10s), so a recreated one is found at its new address
+      - DYNAMIC_UPSTREAM=true
+      - RESOLVER=127.0.0.11 ipv6=off valid=10s
       # large uploads and websockets: https://immich.app/docs/administration/reverse-proxy
       - WEBSOCKET=true
       - ACCESS_LOG=default
