@@ -162,8 +162,8 @@ services:
 
   # built here: a published image would redistribute OpenBubbles' binaries
   imessage-engine:
-    image: azoff/imessage-engine:0.7.0
-    build: https://github.com/azoff/imessage-server.git#v0.7.0:engine
+    image: azoff/imessage-engine:0.8.0
+    build: https://github.com/azoff/imessage-server.git#v0.8.0:engine
     restart: unless-stopped
     environment:
       - RELAY_HOST=http://relay-proxy:8080
@@ -180,7 +180,7 @@ services:
       - default
 
   imessage-server:
-    image: ghcr.io/azoff/imessage-server:0.7.1
+    image: ghcr.io/azoff/imessage-server:0.8.0
     restart: unless-stopped
     environment:
       - BB_PASSWORD=${BB_PASSWORD:?}
