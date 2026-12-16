@@ -9,4 +9,4 @@ imessage-engine	Statuskit handle error
 # OpenBubbles panics (and the engine retries, then gives up) on an iCloud attachment with missing chunks; upstream bug
 imessage-engine	Ford chunks missing|RUST PANIC: panicked at .*/icloud/mmcs\.rs
 # an app container restarting (a redeploy): real outages show as a stopped/unhealthy container or a 5xx spike
-nginx	connect\(\) failed \(111: Connection refused\) while connecting to upstream
+nginx	connect\(\) failed \(111: Connection refused\) while connecting to upstream|could not be resolved \(3: Host not found\)
