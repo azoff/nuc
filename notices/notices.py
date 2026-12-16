@@ -67,6 +67,14 @@ def load_ignore(path: str) -> list[tuple[re.Pattern, re.Pattern]]:
     return rules
 
 
+# URL secrets some apps send (BlueBubbles' ?password= / ?guid=), as nginx error lines quote them
+SECRET_PARAM = re.compile(r"([?&;](?:password|guid|token|access_token|api_key|apikey|key|secret|auth)=)[^&\s\"']+", re.I)
+
+
+def redact(text: str) -> str:
+    return SECRET_PARAM.sub(r"\1<redacted>", text)
+
+
 class Outbox:
     """Delivers notices: deduped, rate limited, retried while the deliverer is down."""
 
@@ -81,7 +89,7 @@ class Outbox:
         self.send_fn = send or self._post
 
     def add(self, text: str) -> bool:
-        text = text.strip()[:1500]
+        text = redact(text).strip()[:1500]
         now = time.time()
         with self.lock:
             if now - self.recent.get(text, -1e12) < self.dedupe_seconds:

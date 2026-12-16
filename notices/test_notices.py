@@ -101,6 +101,17 @@ class WatcherTest(unittest.TestCase):
         self.scan()
         self.assertEqual(self.sent, [])
 
+    def test_url_secrets_never_go_out(self):
+        self.container("c1", "nginx")
+        self.scan()
+        self.log("c1", '[error] 1#1: *9 connect() failed (113: No route to host) while connecting to upstream, '
+                       'request: "GET /socket.io/?password=hunter2&EIO=4&guid=abc123 HTTP/1.1"')
+        self.scan()
+        self.assertEqual(len(self.sent), 1)
+        self.assertNotIn("hunter2", self.sent[0])
+        self.assertNotIn("abc123", self.sent[0])
+        self.assertIn("password=<redacted>&EIO=4&guid=<redacted>", self.sent[0])
+
     def test_failed_sign_ins_count_as_errors(self):
         self.container("c1", "ui")
         self.scan()
