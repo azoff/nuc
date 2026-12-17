@@ -7,6 +7,8 @@ crowdsec	not enrolled in the console
 # OpenBubbles drops Focus updates it cannot parse (an upstream rustpush bug); nothing to act on here
 imessage-engine	Statuskit handle error
 # OpenBubbles panics (and the engine retries, then gives up) on an iCloud attachment with missing chunks; upstream bug
-imessage-engine	Ford chunks missing|RUST PANIC: panicked at .*/icloud/mmcs\.rs
+imessage-engine	Ford chunks missing|panicked at .*/icloud/mmcs\.rs
+# OpenBubbles can't parse some link previews (a file link's LPFileMetadata); the message still arrives, without its preview card
+imessage-engine	Error parsing url preview!
 # an app container restarting (a redeploy): real outages show as a stopped/unhealthy container or a 5xx spike
 nginx	connect\(\) failed \(111: Connection refused\) while connecting to upstream|could not be resolved \(3: Host not found\)
