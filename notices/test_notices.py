@@ -127,13 +127,17 @@ class WatcherTest(unittest.TestCase):
         self.scan()
         self.assertEqual(self.sent, [])
 
+    def test_nginx_basic_auth_probes_are_one_kind(self):
+        a = ('2026/12/17 09:20:23 [error] 150#150: *4302 user "brd-customer-a-session-71" was not found in '
+             '"/var/lib/https-portal/crowdsec.example/production/htaccess", client: 45.84.231.166, server: crowdsec.example')
+        b = ('2026/12/17 12:11:55 [error] 150#150: *4911 user "brd-customer-a-session-14" was not found in '
+             '"/var/lib/https-portal/traffic.example/production/htaccess", client: 45.84.230.145, server: traffic.example')
+        self.assertEqual(signature(a), signature(b))
+
     def test_signature_ignores_ids_numbers_and_payloads(self):
         self.assertEqual(signature("\x1b[31mERROR\x1b[0m upload 3f2a9c1e-11aa-4b2c-9d0e-123456789abc {\"id\": 7} took 12ms"),
                          signature("ERROR upload 0a0a0a0a-22bb-4c3d-8e9f-abcdefabcdef {\"id\": 9} took 3ms"))
 
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class TrafficTest(unittest.TestCase):
@@ -174,6 +178,22 @@ class TrafficTest(unittest.TestCase):
         self.write(self.web, *[self.req("198.51.100.9", 401)] * 10)
         self.t.scan(now=20)
         self.assertEqual(len(self.flush()), 1)  # cooling down
+        self.write(self.web, *[self.req("198.51.100.9", 401)] * 10)
+        self.t.scan(now=20 * 3600)
+        self.assertEqual(len(self.flush()), 1)  # still the same day
+
+    def test_the_daily_quiet_outlives_a_restart(self):
+        path = os.path.join(self.dir.name, "alerts.json")
+        for n in (1, 1):  # a second Traffic, as after a restart, stays quiet
+            t = Traffic(self.web, self.auth, self.t.outbox, os.path.join(self.dir.name, "known.json"),
+                        limits={"http_4xx": 5}, alerts_path=path)
+            t.scan(now=1000)
+            self.write(self.web, *[self.req("198.51.100.9", 401)] * 5)
+            t.scan(now=1010)
+            self.assertEqual(len(self.flush()), n)
+        self.write(self.web, *[self.req("198.51.100.9", 401)] * 5)
+        t.scan(now=1010 + 86400)
+        self.assertEqual(len(self.flush()), 2)
 
     def test_errors_spread_over_more_than_the_window_are_not_a_spike(self):
         for i in range(5):
@@ -195,3 +215,6 @@ class TrafficTest(unittest.TestCase):
         self.write(self.web, *[self.req("198.51.100.9", 444, "/")] * 5)
         self.t.scan(now=10)
         self.assertEqual(len(self.flush()), 1)
+
+if __name__ == "__main__":
+    unittest.main()

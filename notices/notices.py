@@ -11,7 +11,8 @@ The watcher reads Docker's own files (CONTAINERS_DIR, mounted read-only):
 
 Traffic reads the web server's access log (NGINX_LOG) and sshd's (AUTH_LOG) for spikes worth a look:
 server errors, floods of failed requests, request surges, waves of failed SSH sign-ins, and an
-SSH sign-in from a network not seen before. Each kind is reported at most once per COOLDOWN_MINUTES.
+SSH sign-in from a network not seen before. Server errors and SSH waves are reported at most once per
+COOLDOWN_MINUTES; failed requests and surges (bots, mostly) once a day.
 """
 
 from __future__ import annotations
@@ -34,6 +35,7 @@ ERROR = re.compile(
     r"\b(ERROR|CRITICAL|FATAL|PANIC)\b|Traceback \(most recent call last\)|panicked at|Uncaught|Unhandled"
     r"|level=(error|fatal)|\"level\":\s*\"(error|fatal)\"|\[(error|crit|alert|emerg)\]"
     r"|(?i:authentication failed|unauthorized|login failed|invalid credentials)")
+NGINX_ERROR = re.compile(r"^\d{4}/\d\d/\d\d [\d:]+ \[\w+\] \d+#\d+: ")
 ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 CLEAN_EXIT = {0, 137, 143}  # stopped on purpose (SIGTERM, or SIGKILL after the stop timeout)
 CONFIRM_SECONDS = 15  # a stopped container still there this much later wasn't just being replaced
@@ -47,6 +49,8 @@ def env_int(name: str, default: int) -> int:
 def signature(line: str) -> str:
     """What makes two error lines the same kind: the text with ids, numbers and timestamps blanked."""
     s = ANSI.sub("", line)
+    if NGINX_ERROR.search(s):  # bots: the same failure for every user, file, host and client they try
+        s = re.sub(r'"[^"]*"', '""', s.split(", client:")[0])
     s = re.sub(r"\{.*\}", "{}", s)  # JSON payloads vary per occurrence
     s = re.sub(r"[0-9a-fA-F]{8}-[0-9a-fA-F-]{27,}|\b[0-9a-fA-F]{12,}\b", "#", s)
     s = re.sub(r"\d+", "#", s)
@@ -294,6 +298,7 @@ SSH_OK = re.compile(r"sshd\[\d+\]: Accepted (\S+) for (\S+) from (\S+) port")
 
 # per 5 minutes; normal on this server is ~10 errors and ~100 requests, with scans up to ~300 errors
 LIMITS = {"http_5xx": 10, "http_4xx": 250, "http_all": 1500, "ssh_fail": 150}
+DAILY = {"http_4xx", "http_all"}  # bots scanning: the first text says so, then quiet for a day
 
 
 def network(ip: str) -> str | None:
@@ -311,13 +316,23 @@ class Traffic:
     """Spikes in web and SSH failures, from the logs, as one text per incident."""
 
     def __init__(self, nginx_log: str, auth_log: str, outbox: Outbox, state_path: str,
-                 window: int = 300, cooldown: int = 3600, limits: dict | None = None, hint: str = ""):
+                 window: int = 300, cooldown: int = 3600, limits: dict | None = None, hint: str = "",
+                 alerts_path: str | None = None):
         self.web, self.auth = Tail(nginx_log), Tail(auth_log)
         self.outbox, self.state_path, self.hint = outbox, state_path, hint
         self.window, self.cooldown, self.limits = window, cooldown, {**LIMITS, **(limits or {})}
         self.events: deque[tuple] = deque()  # (when, kind, source, detail)
-        self.alerted: dict[str, float] = {}
+        self.alerts_path = alerts_path  # when each kind last texted, so a restart doesn't text it again
+        self.alerted: dict[str, float] = self._read(alerts_path, {})
         self.known: set[str] = self._load(auth_log)
+
+    @staticmethod
+    def _read(path: str | None, default):
+        try:
+            with open(path, encoding="utf-8") as f:  # type: ignore[arg-type]
+                return json.load(f)
+        except (OSError, ValueError, TypeError):
+            return default
 
     def _load(self, auth_log: str) -> set[str]:
         try:
@@ -373,9 +388,14 @@ class Traffic:
         mins = self.window // 60
         for kind, limit in self.limits.items():
             evs = [e for e in self.events if e[1] == kind]
-            if len(evs) < limit or now - self.alerted.get(kind, -1e12) < self.cooldown:
+            quiet = 86400 if kind in DAILY else self.cooldown
+            if len(evs) < limit or now - self.alerted.get(kind, -1e12) < quiet:
                 continue
             self.alerted[kind] = now
+            if self.alerts_path:
+                with open(self.alerts_path + ".tmp", "w", encoding="utf-8") as f:
+                    json.dump(self.alerted, f)
+                os.replace(self.alerts_path + ".tmp", self.alerts_path)
             ip, n = Counter(e[2] for e in evs).most_common(1)[0]
             details = Counter(e[3] for e in evs if e[2] == ip).most_common(1)
             what = f", mostly {details[0][0]}" if details and details[0][0] else ""
@@ -384,9 +404,9 @@ class Traffic:
                 common = Counter(e[3] for e in evs).most_common(1)[0][0]
                 text = f"Web: {len(evs)} server errors in {mins} min, mostly {common}. A service may be down."
             elif kind == "http_4xx":
-                text = f"Web: {len(evs)} failed requests in {mins} min. {top}"
+                text = f"Web: {len(evs)} failed requests in {mins} min. {top} Quiet about these for a day."
             elif kind == "http_all":
-                text = f"Web: traffic surge, {len(evs)} requests in {mins} min. {top}"
+                text = f"Web: traffic surge, {len(evs)} requests in {mins} min. {top} Quiet about these for a day."
             else:
                 srcs = len({e[2] for e in evs})
                 text = f"SSH: {len(evs)} failed sign-in lines in {mins} min from {srcs} addresses. {top}"
@@ -440,7 +460,8 @@ def main() -> None:
                       os.path.join(state_dir, "ssh-networks.json"),
                       cooldown=env_int("COOLDOWN_MINUTES", 60) * 60,
                       limits={k: env_int(f"LIMIT_{k.upper()}", v) for k, v in LIMITS.items()},
-                      hint=os.environ.get("DASHBOARD_HINT", "").strip())
+                      hint=os.environ.get("DASHBOARD_HINT", "").strip(),
+                      alerts_path=os.path.join(state_dir, "traffic-alerts.json"))
     threading.Thread(target=serve, args=(outbox, token, env_int("PORT", 8080)), daemon=True).start()
     log.info("watching %s, %s and %s", watcher.root, traffic.web.path, traffic.auth.path)
     while True:
